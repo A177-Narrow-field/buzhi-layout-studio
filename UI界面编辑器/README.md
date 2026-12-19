@@ -69,7 +69,7 @@
 
 ## 1. 直接使用（推荐）
 
-分发/拷贝最简单的是一份便携压缩包 **[发布/布置工坊-v1.4.1-便携版.zip](发布/布置工坊-v1.4.1-便携版.zip)**（约 44.9 MB，本机最终 ZIP 为 44.87 MiB）：解压后进入 `布置工坊/`，双击 **[布置工坊.exe](发布/布置工坊/布置工坊.exe)**。不需要安装 Python、PySide6 或联网。
+分发/拷贝最简单的是从 **[GitHub Releases 下载 Windows 便携版 ZIP](https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/latest/download/Buzhi-Layout-Studio-Windows.zip)**（47,051,200 bytes，约 44.9 MB；SHA-256 `d396cb3f267f144eae1df92fe91679db8d5d09a7161e140d56233a3b1c198966`）：下载后解压整个压缩包，进入 `布置工坊/`，双击 `布置工坊.exe`。不需要安装 Python、PySide6 或联网。源码仓库不提交 `发布/` 构建产物，二进制通过 Releases 分发。
 
 - 发布的是**整个 `发布/布置工坊/` 文件夹**，请整个文件夹一起拷贝，不要只单独拷 `.exe`（`_internal` 里是运行库和内置示例）。
 - 数据保存在 exe 同级的 `用户数据/`（工程、备份、模板、导出、启动日志）。如果那个目录不可写，会自动改用 `%APPDATA%/布置工坊/`。
