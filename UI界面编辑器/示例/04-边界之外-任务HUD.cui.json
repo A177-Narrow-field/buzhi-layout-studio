@@ -1,0 +1,402 @@
+{
+  "format": "cuihom.ui-layout",
+  "version": 1,
+  "meta": {
+    "name": "边界之外 · 任务 HUD",
+    "description": "透明背景的游戏 HUD 覆盖层：左上任务追踪、右上收集计数、底部按键提示与能量条。",
+    "useCase": "Minecraft / 游戏 HUD 叠加层参考；480×270 对应 1080p 下 GUI 缩放 4，导出 PNG 时保留透明通道。",
+    "author": "布置工坊 · 示例",
+    "language": "zh-CN",
+    "createdAt": "2026-12-17T22:30:00+08:00",
+    "updatedAt": "2026-12-17T22:30:00+08:00"
+  },
+  "screen": {
+    "name": "16:9 · Minecraft GUI 4（480×270 透明）",
+    "width": 480,
+    "height": 270,
+    "background": {
+      "type": "transparent",
+      "from": "#0b1620",
+      "to": "#10232f",
+      "angle": 145,
+      "image": "",
+      "imageOpacity": 100,
+      "imageFit": "cover"
+    },
+    "grid": 4
+  },
+  "nodes": [
+    {
+      "id": "n_83tnbxt2",
+      "type": "panel",
+      "name": "任务追踪面板",
+      "frame": {
+        "x": 16,
+        "y": 16,
+        "width": 270,
+        "height": 104
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "左上角任务追踪：切角深色卡片 + 金色描边 + 96% 不透明度，在游戏画面上也能看清。",
+      "style": {
+        "fill": "#0b1620",
+        "fill2": "#10232f",
+        "gradientAngle": 150,
+        "border": "#d7b26a",
+        "borderWidth": 1.5,
+        "radius": 10,
+        "corner": "cut",
+        "bevel": true,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 96,
+        "padding": 16
+      },
+      "props": {
+        "title": "失落的信标",
+        "subtitle": "支线任务 · 潮汐森林",
+        "showHeader": true,
+        "icon": "◆",
+        "align": "left",
+        "titleColor": "#f4e4bd",
+        "subtitleColor": "#8fc9bd",
+        "titleSize": 17,
+        "subtitleSize": 10.5,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_6a52lr7t",
+      "type": "progress",
+      "name": "信号同步进度",
+      "frame": {
+        "x": 32,
+        "y": 75,
+        "width": 238,
+        "height": 28
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "HUD 的进度条：显示信号同步 66%，只保留标签、细条和数值。",
+      "style": {
+        "track": "#09131b",
+        "fill": "#e9bf77",
+        "fill2": "#db994f",
+        "gradientAngle": 90,
+        "border": "#33485d",
+        "borderWidth": 0,
+        "radius": 5,
+        "corner": "round",
+        "opacity": 100
+      },
+      "props": {
+        "value": 66,
+        "label": "信号同步",
+        "showLabel": true,
+        "showValue": true,
+        "labelSize": 10.5,
+        "labelColor": "#c4dad3",
+        "suffix": "%"
+      }
+    },
+    {
+      "id": "n_0853p9iu",
+      "type": "panel",
+      "name": "信标计数底板",
+      "frame": {
+        "x": 374,
+        "y": 18,
+        "width": 90,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#102a30",
+        "fill2": "#0c2027",
+        "gradientAngle": 180,
+        "border": "#5e9798",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "cut",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 96,
+        "padding": 0
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_0z2pxl68",
+      "type": "label",
+      "name": "信标计数",
+      "frame": {
+        "x": 374,
+        "y": 25,
+        "width": 90,
+        "height": 18
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "右上角收集计数：已找到 2 个信标，共 3 个。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "信标  2 / 3",
+        "fontSize": 11.5,
+        "color": "#d8f0e8",
+        "fontFamily": "sans",
+        "fontWeight": 600,
+        "align": "center",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_jxdo4wre",
+      "type": "panel",
+      "name": "按键提示底板",
+      "frame": {
+        "x": 16,
+        "y": 240,
+        "width": 184,
+        "height": 22
+      },
+      "constraints": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#0b1620",
+        "fill2": "",
+        "gradientAngle": 145,
+        "border": "#3e5560",
+        "borderWidth": 1,
+        "radius": 5,
+        "corner": "cut",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 90,
+        "padding": 0
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_k6s5ut0j",
+      "type": "label",
+      "name": "按键提示",
+      "frame": {
+        "x": 24,
+        "y": 244,
+        "width": 168,
+        "height": 15
+      },
+      "constraints": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "左下角操作提示：TAB 打开任务日志，当前正在追踪。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "TAB  打开任务日志 · 追踪中",
+        "fontSize": 9.5,
+        "color": "#abc2bd",
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_xqu2g01b",
+      "type": "panel",
+      "name": "最近信标底板",
+      "frame": {
+        "x": 332,
+        "y": 236,
+        "width": 132,
+        "height": 24
+      },
+      "constraints": {
+        "h": "right",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#0b1620",
+        "fill2": "",
+        "gradientAngle": 145,
+        "border": "#3e5560",
+        "borderWidth": 1,
+        "radius": 6,
+        "corner": "cut",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 90,
+        "padding": 0
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_gww06kjz",
+      "type": "label",
+      "name": "最近信标距离",
+      "frame": {
+        "x": 340,
+        "y": 240,
+        "width": 116,
+        "height": 16
+      },
+      "constraints": {
+        "h": "right",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "◆  最近信标  128 m",
+        "fontSize": 9.5,
+        "color": "#e2cc98",
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "align": "center",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_y7dnjksu",
+      "type": "progress",
+      "name": "底部 · 行动能量条",
+      "frame": {
+        "x": 168,
+        "y": 222,
+        "width": 144,
+        "height": 8
+      },
+      "constraints": {
+        "h": "center",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "屏幕底部中央的轻量状态条，示例值 46%，无文字标签。",
+      "style": {
+        "track": "#0b1620",
+        "fill": "#72e2be",
+        "fill2": "#33b39f",
+        "gradientAngle": 90,
+        "border": "#3a5762",
+        "borderWidth": 1,
+        "radius": 4,
+        "corner": "round",
+        "opacity": 95
+      },
+      "props": {
+        "value": 46,
+        "label": "",
+        "showLabel": false,
+        "showValue": false,
+        "labelSize": 12,
+        "labelColor": "#d8e4e6",
+        "suffix": "%"
+      }
+    }
+  ]
+}

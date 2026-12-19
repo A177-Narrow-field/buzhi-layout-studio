@@ -1,0 +1,103 @@
+{
+  "format": "cuihom.ui-examples",
+  "version": 1,
+  "examples": [
+    {
+      "file": "01-星港远征-主菜单.cui.json",
+      "title": "星港远征 · 主菜单",
+      "summary": "深青深空氛围的游戏主菜单",
+      "shortTag": "星港远征",
+      "description": "深青色深空氛围的桌面游戏主菜单：左侧标题与三级按钮，右侧星球与浮动航线卡。",
+      "tags": [
+        "16:9 主菜单",
+        "深色氛围",
+        "主次按钮"
+      ],
+      "width": 960,
+      "height": 540,
+      "nodeCount": 30,
+      "keywords": "新手指引 / 深色主题 / 游戏主菜单"
+    },
+    {
+      "file": "05-原版灰-工作台与背包.cui.json",
+      "title": "原版灰 · 工作台与背包",
+      "summary": "Minecraft 原版灰凸凹控件 · 合成/背包布局参考",
+      "shortTag": "原版灰",
+      "description": "Minecraft 原版风格浅灰容器：凸起/凹入硬边、18×18 物品格、3×3合成与27+9背包的布局参考。",
+      "tags": [
+        "Minecraft 原版",
+        "浅灰硬边",
+        "18px物品格"
+      ],
+      "width": 640,
+      "height": 360,
+      "nodeCount": 55,
+      "keywords": "Minecraft / 原版灰 / 工作台 / 背包 / 合成 / 像素风 / 我的世界"
+    },
+    {
+      "file": "06-浅灰模组-契魂台点数面板.cui.json",
+      "title": "浅灰模组 · 契魂台点数面板（无物品格）",
+      "summary": "浅灰/白底模组功能面板 · 黑凹条灰按钮 · 零物品格",
+      "shortTag": "浅灰模组·无格",
+      "description": "按浅灰模组界面观感原创重绘的无物品格示例：灰底深灰字、黑底凹入经验长条、黑数值槽、深灰渐变石感按钮和底部提示；用于点数存取/功能面板参考。",
+      "tags": [
+        "浅灰模组",
+        "无物品格",
+        "黑色数值槽",
+        "深灰石感按钮"
+      ],
+      "width": 640,
+      "height": 480,
+      "nodeCount": 12,
+      "keywords": "Minecraft / 我的世界 / 模组 / 浅灰 / 白色 / 无物品格 / 无背包 / 点数 / 数值槽 / 按钮 / 我的世界风格"
+    },
+    {
+      "file": "02-旅者行囊-背包界面.cui.json",
+      "title": "旅者行囊 · 背包界面",
+      "summary": "暗色 RPG 像素风背包 GUI（风格化，不是原版）",
+      "shortTag": "旅者行囊",
+      "description": "暗色 RPG / 地牢像素风的背包 GUI：切角黄铜描边、3×9 物品格、装备状态栏与九格快捷栏（风格化设计，不是 Minecraft 原版外观）。",
+      "tags": [
+        "暗色 RPG",
+        "像素切角",
+        "物品栏 3×9"
+      ],
+      "width": 640,
+      "height": 360,
+      "nodeCount": 48,
+      "keywords": "RPG / 暗色像素风 / 背包 / 风格化 / minecraft尺寸参考"
+    },
+    {
+      "file": "03-静屿-偏好设置.cui.json",
+      "title": "静屿 · 偏好设置",
+      "summary": "浅暖纸色的记事应用设置页",
+      "shortTag": "静屿",
+      "description": "浅暖纸色的记事应用偏好设置：深松绿侧栏 + 两张圆角设置卡，演示浅色主题与双栏布局。",
+      "tags": [
+        "浅色双栏",
+        "宋体标题",
+        "设置卡片"
+      ],
+      "width": 960,
+      "height": 540,
+      "nodeCount": 38,
+      "keywords": "浅色主题 / 应用设置 / 侧边导航"
+    },
+    {
+      "file": "04-边界之外-任务HUD.cui.json",
+      "title": "边界之外 · 任务 HUD",
+      "summary": "透明背景的游戏 HUD 覆盖层",
+      "shortTag": "边界之外",
+      "description": "透明背景的游戏 HUD 覆盖层：左上任务追踪、右上收集计数、底部按键提示与能量条。",
+      "tags": [
+        "Minecraft",
+        "透明 HUD",
+        "480×270"
+      ],
+      "width": 480,
+      "height": 270,
+      "nodeCount": 9,
+      "keywords": "Minecraft / HUD / 透明 PNG"
+    }
+  ]
+}

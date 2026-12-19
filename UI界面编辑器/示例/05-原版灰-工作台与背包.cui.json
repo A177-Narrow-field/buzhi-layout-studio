@@ -1,0 +1,1971 @@
+{
+  "format": "cuihom.ui-layout",
+  "version": 1,
+  "meta": {
+    "name": "原版灰 · 工作台与背包",
+    "description": "Minecraft 原版风格浅灰容器：凸起/凹入硬边、18×18 物品格、3×3合成与27+9背包的布局参考。",
+    "useCase": "制作 Minecraft 风格背包/工作台 GUI 的参考稿；不是官方界面，不支持直接导入游戏。GUI 3 下使用 640×360 虚拟坐标，像素风导出可获得硬边文字与线条。",
+    "author": "布置工坊 · 示例",
+    "language": "zh-CN",
+    "createdAt": "2026-12-17T22:30:00+08:00",
+    "updatedAt": "2026-12-17T22:30:00+08:00"
+  },
+  "screen": {
+    "name": "16:9 · Minecraft GUI 3（640×360 原版灰参考）",
+    "width": 640,
+    "height": 360,
+    "background": {
+      "type": "gradient",
+      "from": "#334838",
+      "to": "#233329",
+      "angle": 145,
+      "image": "",
+      "imageOpacity": 100,
+      "imageFit": "cover"
+    },
+    "grid": 2
+  },
+  "nodes": [
+    {
+      "id": "n_xfy1d9s8",
+      "type": "panel",
+      "name": "原版灰主面板",
+      "frame": {
+        "x": 222,
+        "y": 41,
+        "width": 196,
+        "height": 286
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "原版灰容器底板：实色 #C6C6C6、圆角0、1px 深色外框、原版「凸起」硬边高光（2px 亮上左/暗下右）。布局参考，不是 Minecraft 官方贴图；图标为布置工坊原创 16×16 像素小画。",
+      "style": {
+        "fill": "#c6c6c6",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#000000",
+        "borderWidth": 1,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "raised",
+        "shadow": false,
+        "opacity": 100,
+        "padding": 14
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_d4xizm3w",
+      "type": "label",
+      "name": "界面标题 · 原版工作台",
+      "frame": {
+        "x": 239,
+        "y": 56,
+        "width": 102,
+        "height": 20
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "浅灰容器顶部标题。真实 Minecraft 常使用自带位图字体；这里用等宽系统字体硬边近似。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "原版工作台",
+        "fontSize": 15,
+        "color": "#303030",
+        "fontFamily": "mono",
+        "fontWeight": 700,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_dtw7gorz",
+      "type": "button",
+      "name": "原版按钮 · 完成",
+      "frame": {
+        "x": 346,
+        "y": 56,
+        "width": 62,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "原版灰凸起按钮 62×18；不是可执行控件，action/tooltip 仅作交互标注。",
+      "style": {
+        "fill": "#c6c6c6",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#000000",
+        "borderWidth": 1,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "raised",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "完成",
+        "icon": "",
+        "hotkey": "",
+        "action": "confirm",
+        "tooltip": "仅设计标注：完成/确认操作",
+        "align": "center",
+        "textColor": "#303030",
+        "fontSize": 11,
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_qyydckfn",
+      "type": "label",
+      "name": "区块标题 · 合成",
+      "frame": {
+        "x": 239,
+        "y": 91,
+        "width": 130,
+        "height": 16
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "原版界面常用深灰文字 #303030/#404040，字重偏粗、无额外彩色装饰。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "合成预览 · 3×3",
+        "fontSize": 11,
+        "color": "#303030",
+        "fontFamily": "mono",
+        "fontWeight": 700,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_bdxpva29",
+      "type": "slot",
+      "name": "合成格 1-1 · 金属锭",
+      "frame": {
+        "x": 239,
+        "y": 115,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：金属锭。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "ingot",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_ilw7125x",
+      "type": "slot",
+      "name": "合成格 1-2 · 金属锭",
+      "frame": {
+        "x": 257,
+        "y": 115,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：金属锭。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "ingot",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_heq3bc9w",
+      "type": "slot",
+      "name": "合成格 1-3 · 金属锭",
+      "frame": {
+        "x": 275,
+        "y": 115,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：金属锭。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "ingot",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_c4xhzw6r",
+      "type": "slot",
+      "name": "合成格 2-1 · 金属锭",
+      "frame": {
+        "x": 239,
+        "y": 133,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：金属锭。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "ingot",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_5a4glslj",
+      "type": "slot",
+      "name": "合成格 2-2 · 空",
+      "frame": {
+        "x": 257,
+        "y": 133,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：留空。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_6apyo2ae",
+      "type": "slot",
+      "name": "合成格 2-3 · 金属锭",
+      "frame": {
+        "x": 275,
+        "y": 133,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：金属锭。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "ingot",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_3pi08pri",
+      "type": "slot",
+      "name": "合成格 3-1 · 空",
+      "frame": {
+        "x": 239,
+        "y": 151,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：留空。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_bnq8ykrq",
+      "type": "slot",
+      "name": "合成格 3-2 · 空",
+      "frame": {
+        "x": 257,
+        "y": 151,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：留空。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_yq84dwzu",
+      "type": "slot",
+      "name": "合成格 3-3 · 空",
+      "frame": {
+        "x": 275,
+        "y": 151,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "3×3 合成格示意原料：留空。相邻格间距 18px，凹槽无缝拼接。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_8ojawgre",
+      "type": "label",
+      "name": "合成箭头",
+      "frame": {
+        "x": 297,
+        "y": 133,
+        "width": 24,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "合成方向示意；文字箭头为系统字体，不是官方像素箭头贴图。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "→",
+        "fontSize": 18,
+        "color": "#303030",
+        "fontFamily": "mono",
+        "fontWeight": 700,
+        "align": "center",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_ee1qweq3",
+      "type": "slot",
+      "name": "合成结果 · 铁胸甲",
+      "frame": {
+        "x": 328,
+        "y": 133,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "合成输出格：凹槽内几乎填满的 16×16 原创像素胸甲。示例配方只作布局示意，不代表游戏真实配方。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "armor",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_yzow2n47",
+      "type": "label",
+      "name": "合成说明",
+      "frame": {
+        "x": 352,
+        "y": 122,
+        "width": 56,
+        "height": 40
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "右侧合成提示说明文字，可改成实际配方或删除。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "五枚锭\n合成胸甲",
+        "fontSize": 10.5,
+        "color": "#303030",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_0ogjpghf",
+      "type": "label",
+      "name": "区块标题 · 背包",
+      "frame": {
+        "x": 239,
+        "y": 180,
+        "width": 162,
+        "height": 16
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "背包标题。27 个储物格按经典 9 列×3 行排列，每格 18×18。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "背包 · 3×9 储物格",
+        "fontSize": 11,
+        "color": "#303030",
+        "fontFamily": "mono",
+        "fontWeight": 700,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_sfrjk6et",
+      "type": "slot",
+      "name": "背包 1-1 · 星钢剑",
+      "frame": {
+        "x": 239,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 1 格，示例物品：星钢剑。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "sword",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_abaubgkj",
+      "type": "slot",
+      "name": "背包 1-2 · 矿工镐",
+      "frame": {
+        "x": 257,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 2 格，示例物品：矿工镐。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "pickaxe",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_iiwupkc3",
+      "type": "slot",
+      "name": "背包 1-3 · 红苹果",
+      "frame": {
+        "x": 275,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 3 格，示例物品：红苹果。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "apple",
+        "glyph": "",
+        "count": 12,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_vds27ix7",
+      "type": "slot",
+      "name": "背包 1-4 · 绯红药水",
+      "frame": {
+        "x": 293,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 4 格，示例物品：绯红药水。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "potion",
+        "glyph": "",
+        "count": 3,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_757y45jf",
+      "type": "slot",
+      "name": "背包 1-5 · 火把",
+      "frame": {
+        "x": 311,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 5 格，示例物品：火把。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "torch",
+        "glyph": "",
+        "count": 32,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_p4orwp9v",
+      "type": "slot",
+      "name": "背包 1-6 · 潮汐宝石",
+      "frame": {
+        "x": 329,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 6 格，示例物品：潮汐宝石。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "gem",
+        "glyph": "",
+        "count": 4,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_202u2a3k",
+      "type": "slot",
+      "name": "背包 1-7 · 旅者手记",
+      "frame": {
+        "x": 347,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 7 格，示例物品：旅者手记。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "book",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_qyes9xsf",
+      "type": "slot",
+      "name": "背包 1-8 · 遗迹钥匙",
+      "frame": {
+        "x": 365,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 8 格，示例物品：遗迹钥匙。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "key",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_5hcjbwfh",
+      "type": "slot",
+      "name": "背包 1-9 · 麦香面包",
+      "frame": {
+        "x": 383,
+        "y": 200,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 1 行第 9 格，示例物品：麦香面包。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "bread",
+        "glyph": "",
+        "count": 8,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_tvgf4alm",
+      "type": "slot",
+      "name": "背包 2-1 · 木箱",
+      "frame": {
+        "x": 239,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 1 格，示例物品：木箱。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "chest",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_r6r50scd",
+      "type": "slot",
+      "name": "背包 2-2 · 金属锭",
+      "frame": {
+        "x": 257,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 2 格，示例物品：金属锭。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "ingot",
+        "glyph": "",
+        "count": 16,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_fazw728m",
+      "type": "slot",
+      "name": "背包 2-3 · 红苹果",
+      "frame": {
+        "x": 275,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 3 格，示例物品：红苹果。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "apple",
+        "glyph": "",
+        "count": 5,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_hvik4100",
+      "type": "slot",
+      "name": "背包 2-4 · 火把",
+      "frame": {
+        "x": 293,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 4 格，示例物品：火把。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "torch",
+        "glyph": "",
+        "count": 12,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_xkwjpcaw",
+      "type": "slot",
+      "name": "背包 2-5 · 潮汐宝石",
+      "frame": {
+        "x": 311,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 5 格，示例物品：潮汐宝石。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "gem",
+        "glyph": "",
+        "count": 2,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_shelpaxo",
+      "type": "slot",
+      "name": "背包 2-6 · 药水",
+      "frame": {
+        "x": 329,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 6 格，示例物品：药水。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "potion",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_2cc9axbk",
+      "type": "slot",
+      "name": "背包 2-7 · 空",
+      "frame": {
+        "x": 347,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 7 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_tgrkhdi3",
+      "type": "slot",
+      "name": "背包 2-8 · 空",
+      "frame": {
+        "x": 365,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 8 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_tai165j0",
+      "type": "slot",
+      "name": "背包 2-9 · 麦香面包",
+      "frame": {
+        "x": 383,
+        "y": 218,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 2 行第 9 格，示例物品：麦香面包。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "bread",
+        "glyph": "",
+        "count": 3,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_qqxe6541",
+      "type": "slot",
+      "name": "背包 3-1 · 空",
+      "frame": {
+        "x": 239,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 1 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_ioxc20sn",
+      "type": "slot",
+      "name": "背包 3-2 · 铁胸甲",
+      "frame": {
+        "x": 257,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 2 格，示例物品：铁胸甲。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "armor",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_wt1m3afk",
+      "type": "slot",
+      "name": "背包 3-3 · 空",
+      "frame": {
+        "x": 275,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 3 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_y9tv6u3d",
+      "type": "slot",
+      "name": "背包 3-4 · 空",
+      "frame": {
+        "x": 293,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 4 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_hmbpqwqv",
+      "type": "slot",
+      "name": "背包 3-5 · 药水",
+      "frame": {
+        "x": 311,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 5 格，示例物品：药水。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "potion",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_itxsn6p5",
+      "type": "slot",
+      "name": "背包 3-6 · 空",
+      "frame": {
+        "x": 329,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 6 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_r6qj06t3",
+      "type": "slot",
+      "name": "背包 3-7 · 空",
+      "frame": {
+        "x": 347,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 7 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_7ri7qw7g",
+      "type": "slot",
+      "name": "背包 3-8 · 空",
+      "frame": {
+        "x": 365,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 8 格，空槽位。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_672gfjjd",
+      "type": "slot",
+      "name": "背包 3-9 · 红苹果",
+      "frame": {
+        "x": 383,
+        "y": 236,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "背包第 3 行第 9 格，示例物品：红苹果。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "apple",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_7to0jrlo",
+      "type": "label",
+      "name": "区块标题 · 快捷栏",
+      "frame": {
+        "x": 239,
+        "y": 260,
+        "width": 162,
+        "height": 14
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "快捷栏标题。快捷栏与上方背包之间留出间距，是常见物品界面分区。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "快捷栏 · 9 格",
+        "fontSize": 10,
+        "color": "#303030",
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_ojx0fonf",
+      "type": "slot",
+      "name": "快捷栏 1 · 星钢剑",
+      "frame": {
+        "x": 239,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 1 格，示例物品：星钢剑。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "sword",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_uxn6fz8h",
+      "type": "slot",
+      "name": "快捷栏 2 · 矿工镐",
+      "frame": {
+        "x": 257,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 2 格，示例物品：矿工镐。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "pickaxe",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_up6tzb64",
+      "type": "slot",
+      "name": "快捷栏 3 · 红苹果",
+      "frame": {
+        "x": 275,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 3 格，示例物品：红苹果。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "apple",
+        "glyph": "",
+        "count": 12,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_65buvbvp",
+      "type": "slot",
+      "name": "快捷栏 4 · 绯红药水",
+      "frame": {
+        "x": 293,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 4 格，示例物品：绯红药水。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "potion",
+        "glyph": "",
+        "count": 3,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_khwuf329",
+      "type": "slot",
+      "name": "快捷栏 5 · 火把",
+      "frame": {
+        "x": 311,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 5 格，示例物品：火把。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "torch",
+        "glyph": "",
+        "count": 32,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_jnia5w9b",
+      "type": "slot",
+      "name": "快捷栏 6 · 潮汐宝石",
+      "frame": {
+        "x": 329,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 6 格，示例物品：潮汐宝石。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "gem",
+        "glyph": "",
+        "count": 4,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_hrfpgdpx",
+      "type": "slot",
+      "name": "快捷栏 7 · 旅者手记",
+      "frame": {
+        "x": 347,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 7 格，示例物品：旅者手记。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "book",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_k7mwjch3",
+      "type": "slot",
+      "name": "快捷栏 8 · 遗迹钥匙",
+      "frame": {
+        "x": 365,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 8 格，示例物品：遗迹钥匙。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "key",
+        "glyph": "",
+        "count": null,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_rkhc14i6",
+      "type": "slot",
+      "name": "快捷栏 9 · 麦香面包",
+      "frame": {
+        "x": 383,
+        "y": 279,
+        "width": 18,
+        "height": 18
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": true,
+      "note": "底部快捷栏第 9 格，示例物品：麦香面包。",
+      "style": {
+        "fill": "#8b8b8b",
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "opacity": 100
+      },
+      "props": {
+        "assetId": "bread",
+        "glyph": "",
+        "count": 8,
+        "glyphColor": "#d6e2ec"
+      }
+    },
+    {
+      "id": "n_0wkdrt2z",
+      "type": "label",
+      "name": "页脚 · 参考说明",
+      "frame": {
+        "x": 239,
+        "y": 304,
+        "width": 162,
+        "height": 14
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "明确标注这是设计参考。导出像素风 PNG 时该提示也保留，可在副本里删除。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "布局参考 · 非游戏内实机",
+        "fontSize": 8.5,
+        "color": "#555555",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,1085 @@
+{
+  "format": "cuihom.ui-layout",
+  "version": 1,
+  "meta": {
+    "name": "星港远征 · 主菜单",
+    "description": "深青色深空氛围的桌面游戏主菜单：左侧标题与三级按钮，右侧星球与浮动航线卡。",
+    "useCase": "16:9 桌面端游戏主菜单 / 启动首页；用于参考视觉层级、主次按钮与深色配色。",
+    "author": "布置工坊 · 示例",
+    "language": "zh-CN",
+    "createdAt": "2026-12-17T22:30:00+08:00",
+    "updatedAt": "2026-12-17T22:30:00+08:00"
+  },
+  "screen": {
+    "name": "16:9 · 星港主菜单",
+    "width": 960,
+    "height": 540,
+    "background": {
+      "type": "gradient",
+      "from": "#07151c",
+      "to": "#12333d",
+      "angle": 140,
+      "image": "",
+      "imageOpacity": 100,
+      "imageFit": "cover"
+    },
+    "grid": 8
+  },
+  "nodes": [
+    {
+      "id": "n_zcf199bj",
+      "type": "shape",
+      "name": "大气光环 · 外圈",
+      "frame": {
+        "x": 620,
+        "y": 98,
+        "width": 300,
+        "height": 300
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "纯装饰的细光环；与行星同心，放在内容最底层。",
+      "style": {
+        "fill": "#00000000",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#70d7c54a",
+        "borderWidth": 1.5,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_hmmvlqpd",
+      "type": "shape",
+      "name": "星港 · 行星",
+      "frame": {
+        "x": 644,
+        "y": 122,
+        "width": 252,
+        "height": 252
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "右侧视觉主体：低饱和青绿到深蓝的星球。",
+      "style": {
+        "fill": "#299a9a",
+        "fill2": "#0c2e43",
+        "gradientAngle": 140,
+        "border": "#6ed0c7",
+        "borderWidth": 1,
+        "radius": 20,
+        "corner": "round",
+        "shadow": true,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_2j2ana28",
+      "type": "shape",
+      "name": "行星 · 高光",
+      "frame": {
+        "x": 690,
+        "y": 164,
+        "width": 72,
+        "height": 72
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "行星左上高光，低不透明度。",
+      "style": {
+        "fill": "#a6f2de",
+        "fill2": "#3fb5ae",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 22
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_tbedz994",
+      "type": "shape",
+      "name": "行星 · 轨道",
+      "frame": {
+        "x": 606,
+        "y": 206,
+        "width": 408,
+        "height": 112
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "横向椭圆轨道，营造深空空间感。",
+      "style": {
+        "fill": "#00000000",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#89d9cf42",
+        "borderWidth": 1.3,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_susxr7gb",
+      "type": "shape",
+      "name": "星点 01",
+      "frame": {
+        "x": 636,
+        "y": 62,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 62
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_feg5dxs3",
+      "type": "shape",
+      "name": "星点 02",
+      "frame": {
+        "x": 716,
+        "y": 88,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 69
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_lpl0op4n",
+      "type": "shape",
+      "name": "星点 03",
+      "frame": {
+        "x": 803,
+        "y": 46,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 76
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_n39mow92",
+      "type": "shape",
+      "name": "星点 04",
+      "frame": {
+        "x": 902,
+        "y": 70,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 83
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_amnxj9ly",
+      "type": "shape",
+      "name": "星点 05",
+      "frame": {
+        "x": 930,
+        "y": 156,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 90
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_61dfjezf",
+      "type": "shape",
+      "name": "星点 06",
+      "frame": {
+        "x": 616,
+        "y": 176,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 57
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_cnfbbbxt",
+      "type": "shape",
+      "name": "星点 07",
+      "frame": {
+        "x": 892,
+        "y": 286,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 64
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_30ss97o6",
+      "type": "shape",
+      "name": "星点 08",
+      "frame": {
+        "x": 914,
+        "y": 350,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 71
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_gnber3qa",
+      "type": "shape",
+      "name": "星点 09",
+      "frame": {
+        "x": 559,
+        "y": 290,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 78
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_luzam327",
+      "type": "shape",
+      "name": "星点 10",
+      "frame": {
+        "x": 797,
+        "y": 408,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 85
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_brc08z01",
+      "type": "shape",
+      "name": "星点 11",
+      "frame": {
+        "x": 897,
+        "y": 456,
+        "width": 8,
+        "height": 8
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dffbf4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 92
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_vsztb9b1",
+      "type": "label",
+      "name": "右上角 · 区域编号",
+      "frame": {
+        "x": 640,
+        "y": 30,
+        "width": 244,
+        "height": 18
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "SECTOR 07  /  OUTER RIM",
+        "fontSize": 10.5,
+        "color": "#8bb9b8",
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "align": "right",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 1.2,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_cgd1cpet",
+      "type": "shape",
+      "name": "标题装饰条",
+      "frame": {
+        "x": 74,
+        "y": 88,
+        "width": 34,
+        "height": 8
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#f1c77a",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 1.5,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "rect"
+      }
+    },
+    {
+      "id": "n_8zrv47fg",
+      "type": "label",
+      "name": "类型标签",
+      "frame": {
+        "x": 120,
+        "y": 78,
+        "width": 330,
+        "height": 20
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "ASTRAL FRONTIER  /  星港计划",
+        "fontSize": 10.5,
+        "color": "#82cfc0",
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 1.1,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_n230cl27",
+      "type": "label",
+      "name": "主标题 · 星港远征",
+      "frame": {
+        "x": 70,
+        "y": 118,
+        "width": 540,
+        "height": 96
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "主标题：整个画面的第一视觉焦点；暖象牙白在深青底上对比充足。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "星港远征",
+        "fontSize": 70,
+        "color": "#f7f0dc",
+        "fontFamily": "sans",
+        "fontWeight": 800,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.1,
+        "letterSpacing": 3,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_ak4qharx",
+      "type": "label",
+      "name": "副标题 · 宣传语",
+      "frame": {
+        "x": 74,
+        "y": 214,
+        "width": 490,
+        "height": 32
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "在潮汐之间，重写你的航线。",
+        "fontSize": 17,
+        "color": "#bedbd4",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 1.2,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_221wu8k6",
+      "type": "shape",
+      "name": "标题区分隔线",
+      "frame": {
+        "x": 74,
+        "y": 263,
+        "width": 438,
+        "height": 8
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#77d9c236",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "rect"
+      }
+    },
+    {
+      "id": "n_98pi2n3w",
+      "type": "label",
+      "name": "简介",
+      "frame": {
+        "x": 74,
+        "y": 280,
+        "width": 432,
+        "height": 46
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "一款以潮汐星图为核心的单人太空探索游戏。\n每一次启航，都会把旧的航路留在身后。",
+        "fontSize": 12.5,
+        "color": "#8eb3b7",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.65,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_zys9bdlk",
+      "type": "button",
+      "name": "主按钮 · 开始远征",
+      "frame": {
+        "x": 74,
+        "y": 338,
+        "width": 238,
+        "height": 50
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "主操作：新游戏。使用整套界面最亮的星砂绿，让用户第一眼就能找到。",
+      "style": {
+        "fill": "#7be6c2",
+        "fill2": "#3cc6a5",
+        "gradientAngle": 180,
+        "border": "#b5f8e1",
+        "borderWidth": 1,
+        "radius": 12,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100
+      },
+      "props": {
+        "label": "开始远征",
+        "icon": "▶",
+        "hotkey": "",
+        "action": "new_expedition",
+        "tooltip": "创建新的远征存档",
+        "align": "center",
+        "textColor": "#05261d",
+        "fontSize": 16,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 2
+      }
+    },
+    {
+      "id": "n_1u4frxg5",
+      "type": "button",
+      "name": "次按钮 · 继续旅程",
+      "frame": {
+        "x": 74,
+        "y": 397,
+        "width": 238,
+        "height": 44
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "次操作：读取最近存档继续。深色低对比，不与主按钮抢注意力。",
+      "style": {
+        "fill": "#102b34",
+        "fill2": "#0c212a",
+        "gradientAngle": 180,
+        "border": "#2b5660",
+        "borderWidth": 1,
+        "radius": 11,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "继续旅程",
+        "icon": "›",
+        "hotkey": "",
+        "action": "continue_expedition",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#d6ebe6",
+        "fontSize": 14,
+        "fontFamily": "sans",
+        "fontWeight": 600,
+        "letterSpacing": 0.8
+      }
+    },
+    {
+      "id": "n_uo8xcb79",
+      "type": "button",
+      "name": "次按钮 · 设置",
+      "frame": {
+        "x": 74,
+        "y": 448,
+        "width": 238,
+        "height": 44
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "打开设置：音量、画质、按键与辅助功能。",
+      "style": {
+        "fill": "#102b34",
+        "fill2": "#0c212a",
+        "gradientAngle": 180,
+        "border": "#2b5660",
+        "borderWidth": 1,
+        "radius": 11,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "设置",
+        "icon": "≡",
+        "hotkey": "",
+        "action": "open_settings",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#d6ebe6",
+        "fontSize": 14,
+        "fontFamily": "sans",
+        "fontWeight": 600,
+        "letterSpacing": 0.8
+      }
+    },
+    {
+      "id": "n_d7ya84we",
+      "type": "label",
+      "name": "底部 · 版本信息",
+      "frame": {
+        "x": 74,
+        "y": 507,
+        "width": 240,
+        "height": 18
+      },
+      "constraints": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "v0.1.0  ·  SOLO EXPEDITION",
+        "fontSize": 10,
+        "color": "#668d92",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0.7,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_7evx78yp",
+      "type": "label",
+      "name": "底部 · 按键提示",
+      "frame": {
+        "x": 622,
+        "y": 507,
+        "width": 264,
+        "height": 18
+      },
+      "constraints": {
+        "h": "right",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "W / S 选择    ENTER 确认",
+        "fontSize": 10,
+        "color": "#7da2a5",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "right",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0.5,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_cjjatoad",
+      "type": "panel",
+      "name": "航线情报卡",
+      "frame": {
+        "x": 654,
+        "y": 318,
+        "width": 232,
+        "height": 146
+      },
+      "constraints": {
+        "h": "right",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "右下角浮动信息卡：放在行星球体下方，展示当天航线。",
+      "style": {
+        "fill": "#0c202a",
+        "fill2": "#0a1921",
+        "gradientAngle": 160,
+        "border": "#2f5960",
+        "borderWidth": 1,
+        "radius": 15,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100,
+        "padding": 17
+      },
+      "props": {
+        "title": "今日航线",
+        "subtitle": "TIDE ROUTE  ·  07",
+        "showHeader": true,
+        "icon": "◆",
+        "align": "left",
+        "titleColor": "#f5edda",
+        "subtitleColor": "#74cfbd",
+        "titleSize": 15,
+        "subtitleSize": 9,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_t1b9jguy",
+      "type": "label",
+      "name": "航线特性",
+      "frame": {
+        "x": 672,
+        "y": 373,
+        "width": 198,
+        "height": 20
+      },
+      "constraints": {
+        "h": "right",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "低重力  ·  双倍矿石",
+        "fontSize": 12,
+        "color": "#d6ebe4",
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_w54yyfxd",
+      "type": "progress",
+      "name": "航线稳定度",
+      "frame": {
+        "x": 672,
+        "y": 401,
+        "width": 198,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "数值示例：稳定度 74%，金色进度条与主按钮的绿色区分开。",
+      "style": {
+        "track": "#0b242d",
+        "fill": "#f4ca7a",
+        "fill2": "#d9954c",
+        "gradientAngle": 90,
+        "border": "#33485d",
+        "borderWidth": 0,
+        "radius": 5,
+        "corner": "round",
+        "opacity": 100
+      },
+      "props": {
+        "value": 74,
+        "label": "航线稳定度",
+        "showLabel": true,
+        "showValue": true,
+        "labelSize": 10,
+        "labelColor": "#99bcba",
+        "suffix": "%"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# 布置工坊 · 运行与开发依赖（Windows，Python 3.12 实测）
+# 界面：纯原生 Qt Widgets（PySide6），不使用 QtWebEngine / 浏览器 / 网页服务。
+PySide6>=6.8,<7
+
+# 仅「重新打包 EXE」时需要：
+PyInstaller>=6.15,<7
+
+# 仅「重新生成 app_icon / theme 里的小箭头资源」时需要（可选）：
+Pillow>=10

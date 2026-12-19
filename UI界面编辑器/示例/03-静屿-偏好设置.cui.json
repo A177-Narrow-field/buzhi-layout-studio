@@ -1,0 +1,1547 @@
+{
+  "format": "cuihom.ui-layout",
+  "version": 1,
+  "meta": {
+    "name": "静屿 · 偏好设置",
+    "description": "浅暖纸色的记事应用偏好设置：深松绿侧栏 + 两张圆角设置卡，演示浅色主题与双栏布局。",
+    "useCase": "桌面应用设置页 / 浅色主题参考；适合作为“侧栏 + 设置分组”类界面的排版样板。",
+    "author": "布置工坊 · 示例",
+    "language": "zh-CN",
+    "createdAt": "2026-12-17T22:30:00+08:00",
+    "updatedAt": "2026-12-17T22:30:00+08:00"
+  },
+  "screen": {
+    "name": "16:9 · 偏好设置（960×540）",
+    "width": 960,
+    "height": 540,
+    "background": {
+      "type": "gradient",
+      "from": "#f4f0e7",
+      "to": "#e8e1d4",
+      "angle": 140,
+      "image": "",
+      "imageOpacity": 100,
+      "imageFit": "cover"
+    },
+    "grid": 8
+  },
+  "nodes": [
+    {
+      "id": "n_b2lbs7tw",
+      "type": "shape",
+      "name": "背景 · 暖色光斑",
+      "frame": {
+        "x": 690,
+        "y": -80,
+        "width": 360,
+        "height": 360
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#efc783",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 25
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_prezt79d",
+      "type": "shape",
+      "name": "背景 · 青绿光斑",
+      "frame": {
+        "x": -90,
+        "y": 372,
+        "width": 290,
+        "height": 290
+      },
+      "constraints": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#8ac7b4",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 20,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 20
+      },
+      "props": {
+        "shape": "ellipse"
+      }
+    },
+    {
+      "id": "n_wdp6r3l7",
+      "type": "panel",
+      "name": "侧边导航底板",
+      "frame": {
+        "x": 24,
+        "y": 24,
+        "width": 214,
+        "height": 492
+      },
+      "constraints": {
+        "h": "left",
+        "v": "stretch"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "深松绿色侧边栏，形成浅色主内容区的视觉锚点。",
+      "style": {
+        "fill": "#203731",
+        "fill2": "#152a25",
+        "gradientAngle": 160,
+        "border": "#34564d",
+        "borderWidth": 1,
+        "radius": 20,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100,
+        "padding": 22
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_yi3sh5kc",
+      "type": "label",
+      "name": "品牌名 · 静屿",
+      "frame": {
+        "x": 49,
+        "y": 48,
+        "width": 156,
+        "height": 46
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "产品名：宋体 / 衬线字体带出安静、纸感的品牌气质。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "静屿",
+        "fontSize": 34,
+        "color": "#f5edd9",
+        "fontFamily": "serif",
+        "fontWeight": 700,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 2,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_ashwlk22",
+      "type": "label",
+      "name": "品牌副标",
+      "frame": {
+        "x": 51,
+        "y": 98,
+        "width": 156,
+        "height": 16
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "JINGYU NOTES",
+        "fontSize": 9.5,
+        "color": "#8ec9b5",
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 1.2,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_wmutcnor",
+      "type": "shape",
+      "name": "品牌装饰线",
+      "frame": {
+        "x": 51,
+        "y": 126,
+        "width": 28,
+        "height": 8
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#e9ba6d",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 1.5,
+        "corner": "round",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "rect"
+      }
+    },
+    {
+      "id": "n_g91im210",
+      "type": "label",
+      "name": "导航分组标题",
+      "frame": {
+        "x": 51,
+        "y": 152,
+        "width": 148,
+        "height": 16
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "工作区",
+        "fontSize": 10.5,
+        "color": "#7ea595",
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0.8,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_ay0trp2j",
+      "type": "button",
+      "name": "导航项 · 笔记",
+      "frame": {
+        "x": 48,
+        "y": 174,
+        "width": 166,
+        "height": 42
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "侧边栏导航：笔记。",
+      "style": {
+        "fill": "#1b3530",
+        "fill2": "#192f2b",
+        "gradientAngle": 180,
+        "border": "#2d4d45",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "笔记",
+        "icon": "›",
+        "hotkey": "",
+        "action": "open_notes",
+        "tooltip": "",
+        "align": "left",
+        "textColor": "#cbded3",
+        "fontSize": 13,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0.4
+      }
+    },
+    {
+      "id": "n_5hi8y7tc",
+      "type": "button",
+      "name": "导航项 · 外观与偏好",
+      "frame": {
+        "x": 48,
+        "y": 222,
+        "width": 166,
+        "height": 42
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "当前所在页面，用浅米绿高亮。",
+      "style": {
+        "fill": "#e0f1e1",
+        "fill2": "#c3e4d2",
+        "gradientAngle": 180,
+        "border": "#effbf0",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100
+      },
+      "props": {
+        "label": "外观与偏好",
+        "icon": "◆",
+        "hotkey": "",
+        "action": "open_preferences",
+        "tooltip": "",
+        "align": "left",
+        "textColor": "#153c31",
+        "fontSize": 13,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 0.4
+      }
+    },
+    {
+      "id": "n_yqkck0pc",
+      "type": "button",
+      "name": "导航项 · 同步与存储",
+      "frame": {
+        "x": 48,
+        "y": 270,
+        "width": 166,
+        "height": 42
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "侧边栏导航：同步与存储。",
+      "style": {
+        "fill": "#1b3530",
+        "fill2": "#192f2b",
+        "gradientAngle": 180,
+        "border": "#2d4d45",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "同步与存储",
+        "icon": "◇",
+        "hotkey": "",
+        "action": "open_sync",
+        "tooltip": "",
+        "align": "left",
+        "textColor": "#cbded3",
+        "fontSize": 13,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0.4
+      }
+    },
+    {
+      "id": "n_63rqvd7q",
+      "type": "button",
+      "name": "导航项 · 快捷键",
+      "frame": {
+        "x": 48,
+        "y": 318,
+        "width": 166,
+        "height": 42
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "侧边栏导航：快捷键。",
+      "style": {
+        "fill": "#1b3530",
+        "fill2": "#192f2b",
+        "gradientAngle": 180,
+        "border": "#2d4d45",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "快捷键",
+        "icon": "≡",
+        "hotkey": "",
+        "action": "open_shortcuts",
+        "tooltip": "",
+        "align": "left",
+        "textColor": "#cbded3",
+        "fontSize": 13,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0.4
+      }
+    },
+    {
+      "id": "n_h0gmo9c0",
+      "type": "button",
+      "name": "导航项 · 关于静屿",
+      "frame": {
+        "x": 48,
+        "y": 366,
+        "width": 166,
+        "height": 42
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "侧边栏导航：关于静屿。",
+      "style": {
+        "fill": "#1b3530",
+        "fill2": "#192f2b",
+        "gradientAngle": 180,
+        "border": "#2d4d45",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "关于静屿",
+        "icon": "○",
+        "hotkey": "",
+        "action": "open_about",
+        "tooltip": "",
+        "align": "left",
+        "textColor": "#cbded3",
+        "fontSize": 13,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0.4
+      }
+    },
+    {
+      "id": "n_ae38g5uf",
+      "type": "label",
+      "name": "侧边栏 · 心情短句",
+      "frame": {
+        "x": 51,
+        "y": 458,
+        "width": 160,
+        "height": 46
+      },
+      "constraints": {
+        "h": "left",
+        "v": "bottom"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "侧边栏底部的情感文案；随画布高度贴在左下角。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "把想记住的，\n留在安静的地方。",
+        "fontSize": 11.5,
+        "color": "#82a99b",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.7,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_qwadlimx",
+      "type": "label",
+      "name": "页面主标题",
+      "frame": {
+        "x": 268,
+        "y": 43,
+        "width": 430,
+        "height": 48
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "页面主标题，与侧边栏品牌字同用衬线字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "偏好设置",
+        "fontSize": 34,
+        "color": "#263a33",
+        "fontFamily": "serif",
+        "fontWeight": 700,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 1,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_8nlj1nbd",
+      "type": "label",
+      "name": "页面说明",
+      "frame": {
+        "x": 270,
+        "y": 97,
+        "width": 540,
+        "height": 24
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "把界面调成你喜欢的样子，然后继续安静地记录。",
+        "fontSize": 13,
+        "color": "#708078",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_n4ja8379",
+      "type": "button",
+      "name": "完成按钮",
+      "frame": {
+        "x": 832,
+        "y": 52,
+        "width": 104,
+        "height": 40
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "保存偏好的唯一主按钮，固定在主内容右上角。",
+      "style": {
+        "fill": "#2d8f77",
+        "fill2": "#207a66",
+        "gradientAngle": 180,
+        "border": "#70c2a9",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100
+      },
+      "props": {
+        "label": "完成",
+        "icon": "✓",
+        "hotkey": "",
+        "action": "save_preferences",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#f4faf5",
+        "fontSize": 13.5,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 1
+      }
+    },
+    {
+      "id": "n_ioeppupt",
+      "type": "panel",
+      "name": "卡片 · 外观",
+      "frame": {
+        "x": 268,
+        "y": 142,
+        "width": 668,
+        "height": 156
+      },
+      "constraints": {
+        "h": "stretch",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "第一张设置卡：选择纸色主题。",
+      "style": {
+        "fill": "#fffcf5",
+        "fill2": "#fbf6eb",
+        "gradientAngle": 180,
+        "border": "#ded5c4",
+        "borderWidth": 1,
+        "radius": 16,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100,
+        "padding": 20
+      },
+      "props": {
+        "title": "外观",
+        "subtitle": "",
+        "showHeader": true,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#273b34",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 16.5,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_hyag8obj",
+      "type": "label",
+      "name": "外观 · 主题标签",
+      "frame": {
+        "x": 292,
+        "y": 188,
+        "width": 130,
+        "height": 18
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "纸色主题",
+        "fontSize": 11.5,
+        "color": "#7b887f",
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_megso87i",
+      "type": "button",
+      "name": "主题 · 暖纸 · 当前",
+      "frame": {
+        "x": 292,
+        "y": 209,
+        "width": 146,
+        "height": 44
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "当前选中的暖纸主题。",
+      "style": {
+        "fill": "#f2e3c7",
+        "fill2": "#eed4a3",
+        "gradientAngle": 180,
+        "border": "#cfa660",
+        "borderWidth": 1.6,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100
+      },
+      "props": {
+        "label": "暖纸 · 当前",
+        "icon": "✓",
+        "hotkey": "",
+        "action": "theme_paper",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#523b1d",
+        "fontSize": 12.5,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_ln2isa0g",
+      "type": "button",
+      "name": "主题 · 夜墨",
+      "frame": {
+        "x": 450,
+        "y": 209,
+        "width": 124,
+        "height": 44
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "可选主题：夜墨。",
+      "style": {
+        "fill": "#24343e",
+        "fill2": "#16252e",
+        "gradientAngle": 180,
+        "border": "#405b68",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "夜墨",
+        "icon": "",
+        "hotkey": "",
+        "action": "theme_ink",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#e0ebe6",
+        "fontSize": 12.5,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_5qf4y4wj",
+      "type": "button",
+      "name": "主题 · 松石",
+      "frame": {
+        "x": 586,
+        "y": 209,
+        "width": 124,
+        "height": 44
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "可选主题：松石。",
+      "style": {
+        "fill": "#d8eee6",
+        "fill2": "#bfe4d7",
+        "gradientAngle": 180,
+        "border": "#72b9aa",
+        "borderWidth": 1,
+        "radius": 10,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "松石",
+        "icon": "",
+        "hotkey": "",
+        "action": "theme_jade",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#1c5045",
+        "fontSize": 12.5,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_32js1w7d",
+      "type": "label",
+      "name": "外观 · 说明",
+      "frame": {
+        "x": 292,
+        "y": 266,
+        "width": 560,
+        "height": 18
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "跟随心情换纸色，布局和笔记都会保留。",
+        "fontSize": 11.5,
+        "color": "#8a938a",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_tig0bg18",
+      "type": "panel",
+      "name": "卡片 · 编辑器与习惯",
+      "frame": {
+        "x": 268,
+        "y": 314,
+        "width": 668,
+        "height": 202
+      },
+      "constraints": {
+        "h": "stretch",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "第二张设置卡：网格、吸附与安全边距。",
+      "style": {
+        "fill": "#fffcf5",
+        "fill2": "#fbf6eb",
+        "gradientAngle": 180,
+        "border": "#ded5c4",
+        "borderWidth": 1,
+        "radius": 16,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": true,
+        "opacity": 100,
+        "padding": 20
+      },
+      "props": {
+        "title": "编辑器与习惯",
+        "subtitle": "",
+        "showHeader": true,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#273b34",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 16.5,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_ymd5tywn",
+      "type": "label",
+      "name": "网格 · 名称",
+      "frame": {
+        "x": 292,
+        "y": 366,
+        "width": 230,
+        "height": 18
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "网格尺寸",
+        "fontSize": 13,
+        "color": "#33483f",
+        "fontFamily": "sans",
+        "fontWeight": 600,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_47a2g3zx",
+      "type": "label",
+      "name": "网格 · 说明",
+      "frame": {
+        "x": 292,
+        "y": 385,
+        "width": 230,
+        "height": 16
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "画布参考线之间的距离",
+        "fontSize": 10.5,
+        "color": "#8a958d",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_4atwwbz6",
+      "type": "button",
+      "name": "网格选项 · 6",
+      "frame": {
+        "x": 642,
+        "y": 367,
+        "width": 58,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#f5efe2",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#d8cfbf",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "6",
+        "icon": "",
+        "hotkey": "",
+        "action": "grid_6",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#58695f",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_osqgf1bb",
+      "type": "button",
+      "name": "网格选项 · 8 · 当前",
+      "frame": {
+        "x": 704,
+        "y": 367,
+        "width": 94,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#2e8d76",
+        "fill2": "#247762",
+        "gradientAngle": 180,
+        "border": "#6abda5",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "8 · 当前",
+        "icon": "",
+        "hotkey": "",
+        "action": "grid_8",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#ffffff",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_i53kamwo",
+      "type": "button",
+      "name": "网格选项 · 12",
+      "frame": {
+        "x": 800,
+        "y": 367,
+        "width": 62,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#f5efe2",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#d8cfbf",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "12",
+        "icon": "",
+        "hotkey": "",
+        "action": "grid_12",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#58695f",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_90npcujw",
+      "type": "button",
+      "name": "网格选项 · 16",
+      "frame": {
+        "x": 872,
+        "y": 367,
+        "width": 44,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#f5efe2",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#d8cfbf",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "16",
+        "icon": "",
+        "hotkey": "",
+        "action": "grid_16",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#58695f",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_monhiicn",
+      "type": "shape",
+      "name": "设置分隔线 1",
+      "frame": {
+        "x": 292,
+        "y": 408,
+        "width": 620,
+        "height": 8
+      },
+      "constraints": {
+        "h": "stretch",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": true,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#e5ddd0",
+        "fill2": "",
+        "gradientAngle": 135,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "shape": "rect"
+      }
+    },
+    {
+      "id": "n_teld7kdo",
+      "type": "label",
+      "name": "吸附 · 名称",
+      "frame": {
+        "x": 292,
+        "y": 418,
+        "width": 230,
+        "height": 18
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "自动吸附",
+        "fontSize": 13,
+        "color": "#33483f",
+        "fontFamily": "sans",
+        "fontWeight": 600,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_1wz5uzuz",
+      "type": "label",
+      "name": "吸附 · 说明",
+      "frame": {
+        "x": 292,
+        "y": 437,
+        "width": 260,
+        "height": 16
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "拖动时贴合相邻边缘；按 Ctrl 可临时关闭",
+        "fontSize": 10.5,
+        "color": "#8a958d",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_w5wq4y7k",
+      "type": "button",
+      "name": "吸附 · 开关",
+      "frame": {
+        "x": 808,
+        "y": 419,
+        "width": 108,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#dff0e4",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#8bc5a7",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "已开启",
+        "icon": "✓",
+        "hotkey": "",
+        "action": "toggle_snap",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#24664d",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_yuppgcmb",
+      "type": "label",
+      "name": "安全边距 · 名称",
+      "frame": {
+        "x": 292,
+        "y": 459,
+        "width": 230,
+        "height": 18
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "安全边距",
+        "fontSize": 13,
+        "color": "#33483f",
+        "fontFamily": "sans",
+        "fontWeight": 600,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_ux9s0i07",
+      "type": "label",
+      "name": "安全边距 · 说明",
+      "frame": {
+        "x": 292,
+        "y": 478,
+        "width": 280,
+        "height": 16
+      },
+      "constraints": {
+        "h": "left",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "重要内容离屏幕边缘至少保留 24 px",
+        "fontSize": 10.5,
+        "color": "#8a958d",
+        "fontFamily": "sans",
+        "fontWeight": 400,
+        "align": "left",
+        "valign": "top",
+        "lineHeight": 1.4,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_67oshz6m",
+      "type": "button",
+      "name": "安全边距选项 · 16",
+      "frame": {
+        "x": 706,
+        "y": 460,
+        "width": 52,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#f5efe2",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#d8cfbf",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "16",
+        "icon": "",
+        "hotkey": "",
+        "action": "margin_16",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#58695f",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_pmk6c2f8",
+      "type": "button",
+      "name": "安全边距选项 · 24 · 当前",
+      "frame": {
+        "x": 766,
+        "y": 460,
+        "width": 94,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#2e8d76",
+        "fill2": "#247762",
+        "gradientAngle": 180,
+        "border": "#6abda5",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "24 · 当前",
+        "icon": "",
+        "hotkey": "",
+        "action": "margin_24",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#ffffff",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "letterSpacing": 0
+      }
+    },
+    {
+      "id": "n_7suarb15",
+      "type": "button",
+      "name": "安全边距选项 · 32",
+      "frame": {
+        "x": 868,
+        "y": 460,
+        "width": 44,
+        "height": 32
+      },
+      "constraints": {
+        "h": "right",
+        "v": "top"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "",
+      "style": {
+        "fill": "#f5efe2",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#d8cfbf",
+        "borderWidth": 1,
+        "radius": 8,
+        "corner": "round",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "32",
+        "icon": "",
+        "hotkey": "",
+        "action": "margin_32",
+        "tooltip": "",
+        "align": "center",
+        "textColor": "#58695f",
+        "fontSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 500,
+        "letterSpacing": 0
+      }
+    }
+  ]
+}

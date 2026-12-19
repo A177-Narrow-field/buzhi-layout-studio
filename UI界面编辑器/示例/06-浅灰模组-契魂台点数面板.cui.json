@@ -1,0 +1,513 @@
+{
+  "format": "cuihom.ui-layout",
+  "version": 1,
+  "meta": {
+    "name": "浅灰模组 · 契魂台点数面板（无物品格）",
+    "description": "按浅灰模组界面观感原创重绘的无物品格示例：灰底深灰字、黑底凹入经验长条、黑数值槽、深灰渐变石感按钮和底部提示；用于点数存取/功能面板参考。",
+    "useCase": "制作 Minecraft 模组式的浅灰或白底功能面板参考稿（点数存取、状态、设置、信息面板）；示例界面不含任何背包/物品格。不是 Mojang 原版界面，不含官方素材，不加载游戏也不生成模组代码。",
+    "author": "布置工坊 · 示例",
+    "language": "zh-CN",
+    "createdAt": "2026-12-17T22:30:00+08:00",
+    "updatedAt": "2026-12-17T22:30:00+08:00"
+  },
+  "screen": {
+    "name": "4:3 · 640×480 浅灰模组功能面板参考",
+    "width": 640,
+    "height": 480,
+    "background": {
+      "type": "solid",
+      "from": "#c6c6c6",
+      "to": "#c6c6c6",
+      "angle": 180,
+      "image": "",
+      "imageOpacity": 100,
+      "imageFit": "cover"
+    },
+    "grid": 2
+  },
+  "nodes": [
+    {
+      "id": "n_hkvd7cn9",
+      "type": "panel",
+      "name": "契魂台 · 浅灰外框底板",
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "width": 636,
+        "height": 476
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "浅灰 #C6C6C6 实色大底板 + 深灰外框；这是浅灰模组/经典工具窗口感，不是暗色 RPG 面板。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "style": {
+        "fill": "#c6c6c6",
+        "fill2": "",
+        "gradientAngle": 180,
+        "border": "#555555",
+        "borderWidth": 2,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "raised",
+        "shadow": false,
+        "opacity": 100,
+        "padding": 14
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_fd5qll6u",
+      "type": "label",
+      "name": "标题 · 契魂台",
+      "frame": {
+        "x": 24,
+        "y": 17,
+        "width": 240,
+        "height": 36
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "左侧大标题，深灰字压浅灰底；在画布最上方最先读到的模块。 文字用本机等宽系统字体的硬边近似，不是 Minecraft 位图字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "契魂台",
+        "fontSize": 23,
+        "color": "#3f3f3f",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_3kyqx9nu",
+      "type": "label",
+      "name": "顶部数值 · 经验",
+      "frame": {
+        "x": 208,
+        "y": 45,
+        "width": 250,
+        "height": 27
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "顶部偏中的经验点读数，示例把数字直接写在文字里；可用文本工具改。 文字用本机等宽系统字体的硬边近似，不是 Minecraft 位图字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "经验：0 点",
+        "fontSize": 17,
+        "color": "#3f3f3f",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "center",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_1h8awtbn",
+      "type": "panel",
+      "name": "经验槽 · 黑色凹入长条",
+      "frame": {
+        "x": 32,
+        "y": 68,
+        "width": 576,
+        "height": 34
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "示例中的黑底长条（当前为空/0），用黑色填充+原版「凹入」硬边模拟黑槽白下沿；不是可执行进度控件。要动态进度可用「进度条」模块另行搭建。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "style": {
+        "fill": "#000000",
+        "fill2": "",
+        "gradientAngle": 145,
+        "border": "#00000000",
+        "borderWidth": 0,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "recessed",
+        "shadow": false,
+        "opacity": 100,
+        "padding": 14
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_0na5wz25",
+      "type": "label",
+      "name": "余额说明 · 可存入",
+      "frame": {
+        "x": 40,
+        "y": 114,
+        "width": 360,
+        "height": 28
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "长条下方左对齐的余额说明，深灰字。 文字用本机等宽系统字体的硬边近似，不是 Minecraft 位图字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "可存入：240 点",
+        "fontSize": 17,
+        "color": "#3f3f3f",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_0ts6uteo",
+      "type": "panel",
+      "name": "数值槽 · 当前页签",
+      "frame": {
+        "x": 40,
+        "y": 194,
+        "width": 224,
+        "height": 60
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "黑底黑槽+灰框的数值显示框；示例里显示数字 1，可放等级/页签/当前选中项。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "style": {
+        "fill": "#000000",
+        "fill2": "",
+        "gradientAngle": 145,
+        "border": "#a0a0a0",
+        "borderWidth": 3,
+        "radius": 0,
+        "corner": "square",
+        "bevel": false,
+        "bevelStyle": "soft",
+        "shadow": false,
+        "opacity": 100,
+        "padding": 14
+      },
+      "props": {
+        "title": "",
+        "subtitle": "",
+        "showHeader": false,
+        "icon": "",
+        "align": "left",
+        "titleColor": "#f1f5f2",
+        "subtitleColor": "#95a7b7",
+        "titleSize": 20,
+        "subtitleSize": 12,
+        "fontFamily": "sans",
+        "fontWeight": 700,
+        "divider": false,
+        "dividerColor": "#34465b"
+      }
+    },
+    {
+      "id": "n_ykemoyx9",
+      "type": "label",
+      "name": "页签数字 · 1",
+      "frame": {
+        "x": 56,
+        "y": 208,
+        "width": 80,
+        "height": 32
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "黑色数值槽里的浅色数字，字号约23px，与右侧状态文字垂直居中。 文字用本机等宽系统字体的硬边近似，不是 Minecraft 位图字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "1",
+        "fontSize": 23,
+        "color": "#f2f2f2",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_vqp9emdd",
+      "type": "label",
+      "name": "状态说明 · 未绑定重生点",
+      "frame": {
+        "x": 282,
+        "y": 205,
+        "width": 300,
+        "height": 38
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "数值槽右侧的深灰状态文字，告诉玩家当前没有绑定重生点。 文字用本机等宽系统字体的硬边近似，不是 Minecraft 位图字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "未绑定重生点",
+        "fontSize": 18,
+        "color": "#3f3f3f",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    },
+    {
+      "id": "n_yjcvlqh1",
+      "type": "button",
+      "name": "按钮 · 存点",
+      "frame": {
+        "x": 40,
+        "y": 274,
+        "width": 272,
+        "height": 56
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "第一行左：把当前点数存入，主操作之一。 深灰渐变填充+黑色2px外框+硬边raised高光，近似参考里的灰色石质按钮；实际石纹噪声未复制，用纯色/渐变+solid硬边表达。action/tooltip只是交互标注，不执行。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "style": {
+        "fill": "#757575",
+        "fill2": "#636363",
+        "gradientAngle": 180,
+        "border": "#000000",
+        "borderWidth": 2,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "raised",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "存点",
+        "icon": "",
+        "hotkey": "",
+        "action": "deposit_points",
+        "tooltip": "设计标注：存点",
+        "align": "center",
+        "textColor": "#f2f2f2",
+        "fontSize": 17,
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "letterSpacing": 0.5
+      }
+    },
+    {
+      "id": "n_zgrfwdn5",
+      "type": "button",
+      "name": "按钮 · 取点",
+      "frame": {
+        "x": 328,
+        "y": 274,
+        "width": 272,
+        "height": 56
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "第一行右：取出可用点数，与存点等宽并有16px间距。 深灰渐变填充+黑色2px外框+硬边raised高光，近似参考里的灰色石质按钮；实际石纹噪声未复制，用纯色/渐变+solid硬边表达。action/tooltip只是交互标注，不执行。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "style": {
+        "fill": "#757575",
+        "fill2": "#636363",
+        "gradientAngle": 180,
+        "border": "#000000",
+        "borderWidth": 2,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "raised",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "取点",
+        "icon": "",
+        "hotkey": "",
+        "action": "withdraw_points",
+        "tooltip": "设计标注：取点",
+        "align": "center",
+        "textColor": "#f2f2f2",
+        "fontSize": 17,
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "letterSpacing": 0.5
+      }
+    },
+    {
+      "id": "n_mq1xb0jm",
+      "type": "button",
+      "name": "按钮 · 绑定重生点",
+      "frame": {
+        "x": 40,
+        "y": 342,
+        "width": 352,
+        "height": 56
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "第二行：较宽的单按钮，形成与第一行的分组差异。 深灰渐变填充+黑色2px外框+硬边raised高光，近似参考里的灰色石质按钮；实际石纹噪声未复制，用纯色/渐变+solid硬边表达。action/tooltip只是交互标注，不执行。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "style": {
+        "fill": "#757575",
+        "fill2": "#636363",
+        "gradientAngle": 180,
+        "border": "#000000",
+        "borderWidth": 2,
+        "radius": 0,
+        "corner": "square",
+        "bevel": true,
+        "bevelStyle": "raised",
+        "shadow": false,
+        "opacity": 100
+      },
+      "props": {
+        "label": "绑定重生点",
+        "icon": "",
+        "hotkey": "",
+        "action": "bind_respawn",
+        "tooltip": "设计标注：绑定重生点",
+        "align": "center",
+        "textColor": "#f2f2f2",
+        "fontSize": 17,
+        "fontFamily": "mono",
+        "fontWeight": 600,
+        "letterSpacing": 0.5
+      }
+    },
+    {
+      "id": "n_kahodxkj",
+      "type": "label",
+      "name": "底部提示 · 重生消耗",
+      "frame": {
+        "x": 24,
+        "y": 427,
+        "width": 580,
+        "height": 30
+      },
+      "constraints": {
+        "h": "center",
+        "v": "middle"
+      },
+      "visible": true,
+      "locked": false,
+      "lockAspect": false,
+      "note": "面板最底部的消耗/规则提示，深灰字，说明余额不足时的扣点百分比。 文字用本机等宽系统字体的硬边近似，不是 Minecraft 位图字体。",
+      "style": {
+        "opacity": 100
+      },
+      "props": {
+        "text": "重生 10 点，不够扣身上 10%",
+        "fontSize": 17,
+        "color": "#3f3f3f",
+        "fontFamily": "mono",
+        "fontWeight": 500,
+        "align": "left",
+        "valign": "middle",
+        "lineHeight": 1.25,
+        "letterSpacing": 0,
+        "italic": false
+      }
+    }
+  ]
+}
