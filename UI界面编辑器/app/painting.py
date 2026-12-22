@@ -871,10 +871,35 @@ class DocumentRenderer:
         bar_w = max(2.0, float(props.get("scrollbarWidth", 8) or 8))
         if show_bar:
             bar_w = max(2.0, min(bar_w, max(2.0, w - pad * 2 - gap - 12.0)))
-        reserve = (bar_w + gap) if show_bar else 0.0
-        body_w = max(8.0, w - pad * 2 - reserve)
         side = props.get("scrollbarSide", "right") if props.get("scrollbarSide", "right") in ("left", "right") else "right"
-        body_x = (pad + reserve) if side == "left" and show_bar else pad
+        track = QRectF()
+        track_x = 0.0
+        if show_bar:
+            offset_x = float(props.get("scrollbarOffsetX", 0) or 0)
+            offset_y = float(props.get("scrollbarOffsetY", 0) or 0)
+            base_x = (pad + offset_x) if side == "left" else (w - pad - bar_w + offset_x)
+            track_x = max(0.0, min(w - bar_w, base_x))
+            # Y 调整的是轨道顶部：向下移动时保留下沿并缩短轨道；向上可延伸到长页顶边内。
+            track_top = max(0.0, min(h - 1.0, pad + offset_y))
+            track_bottom = max(track_top + 1.0, h - pad)
+            track = QRectF(rect.x() + track_x, rect.y() + track_top, bar_w, track_bottom - track_top)
+        # v1.6.6：文字列按滚动条实际水平位置避让，而不是只看初始的左/右枚举。
+        # 轨道与 gap 占住中间某段后，比较它两侧的净宽，选较宽的一侧作为标题+副标题+
+        # 分隔线+正文的共同文字列。默认右侧/左侧、offsetX=0 时与原几何完全一致；
+        # 把轨道向页内微调或加宽时会自动让文字列移开/收窄，滚动条不会盖住任何文字。
+        if show_bar:
+            # 两侧都先收进页内 pad；gap=0 或轨道被微调到页边时，文字列仍从安全内边距起。
+            left_w = max(0.0, min(w - pad, track_x - gap) - pad)
+            right_start = max(pad, track_x + bar_w + gap)
+            right_w = max(0.0, w - pad - right_start)
+            use_right = right_w > left_w or (abs(right_w - left_w) < 0.001 and side == "left")
+            if use_right:
+                body_x, body_w = right_start, right_w
+            else:
+                body_x, body_w = pad, left_w
+            body_w = max(1.0, body_w)
+        else:
+            body_x, body_w = pad, max(1.0, w - pad * 2)
         body = QRectF(rect.x() + body_x, rect.y() + body_top, body_w, body_h)
         fs = max(1.0, float(props.get("fontSize", 14) or 14))
         font = make_font(fs, props.get("fontFamily", "sans"), props.get("fontWeight", 500),
@@ -910,16 +935,6 @@ class DocumentRenderer:
             offset = max(0.0, min(max_scroll, float(props.get("scrollY", 0) or 0)))
         except (TypeError, ValueError):
             offset = 0.0
-        track = QRectF()
-        if show_bar:
-            offset_x = float(props.get("scrollbarOffsetX", 0) or 0)
-            offset_y = float(props.get("scrollbarOffsetY", 0) or 0)
-            base_x = (pad + offset_x) if side == "left" else (w - pad - bar_w + offset_x)
-            track_x = max(0.0, min(w - bar_w, base_x))
-            # Y 调整的是轨道顶部：向下移动时保留下沿并缩短轨道；向上可延伸到长页顶边内。
-            track_top = max(0.0, min(h - 1.0, pad + offset_y))
-            track_bottom = max(track_top + 1.0, h - pad)
-            track = QRectF(rect.x() + track_x, rect.y() + track_top, bar_w, track_bottom - track_top)
         radius = min(max(0.0, float(props.get("scrollbarRadius", 4) or 0)), bar_w / 2, track.height() / 2) if show_bar else 0.0
         thumb = QRectF()
         if show_bar:
@@ -947,22 +962,23 @@ class DocumentRenderer:
         p.save()
         p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         bottom_line = m["body"].top() - m["header_gap"]
+        body = m["body"]
+        column_left, column_width = body.left(), body.width()
         if m["title"]:
             p.setFont(make_font(float(props.get("titleSize", 18) or 18), props.get("fontFamily", "sans"), props.get("fontWeight", 700)))
             p.setPen(parse_color(props.get("titleColor", "#f1f5f2")))
-            p.drawText(QRectF(rect.x() + m["pad"], rect.y() + m["pad"], rect.width() - m["pad"] * 2, m["title_h"] + 1),
+            p.drawText(QRectF(column_left, rect.y() + m["pad"], column_width, m["title_h"] + 1),
                        int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), m["title"])
         if m["subtitle"]:
             sy = rect.y() + m["pad"] + m["title_h"] + (3.0 if m["title"] else 0.0)
             p.setFont(make_font(float(props.get("subtitleSize", 12) or 12), props.get("fontFamily", "sans"), 400, letter_spacing=0.4))
             p.setPen(parse_color(props.get("subtitleColor", "#8fa8b5")))
-            p.drawText(QRectF(rect.x() + m["pad"], sy, rect.width() - m["pad"] * 2, m["subtitle_h"] + 2),
+            p.drawText(QRectF(column_left, sy, column_width, m["subtitle_h"] + 2),
                        int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), m["subtitle"])
         if props.get("divider") and m["header_content_h"]:
             p.setPen(QPen(parse_color(props.get("dividerColor", "#2c4656")), 1.0))
             ly = rect.y() + m["pad"] + m["header_content_h"] + 4.0
-            p.drawLine(QPointF(rect.x() + m["pad"], ly), QPointF(rect.right() - m["pad"], ly))
-        body = m["body"]
+            p.drawLine(QPointF(column_left, ly), QPointF(column_left + column_width, ly))
         p.save()
         p.setClipRect(body, Qt.ClipOperation.IntersectClip)
         p.setFont(m["font"])
@@ -1488,17 +1504,23 @@ class _SvgBuilder:
         children = children or []
         m = DocumentRenderer.scroll_metrics(props, rect, children)
         family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
-        if m["title"]:
-            ts = float(props.get("titleSize", 18) or 18)
-            self.body.append(f'<text x="{m["pad"]:.2f}" y="{m["pad"] + ts * 0.92:.2f}" font-family="{family},sans-serif" font-size="{ts:.2f}" font-weight="{int(props.get("fontWeight", 700))}" fill="{self._esc(props.get("titleColor", "#f1f5f2"))}">{self._esc(m["title"])}</text>')
-        if m["subtitle"]:
-            ss = float(props.get("subtitleSize", 12) or 12)
-            sy = m["pad"] + m["title_h"] + (3.0 if m["title"] else 0.0) + ss * 0.92
-            self.body.append(f'<text x="{m["pad"]:.2f}" y="{sy:.2f}" font-family="{family},sans-serif" font-size="{ss:.2f}" letter-spacing=".4" fill="{self._esc(props.get("subtitleColor", "#8fa8b5"))}">{self._esc(m["subtitle"])}</text>')
+        body = m["body"]
+        column_left, column_width = body.left(), body.width()
+        if m["title"] or m["subtitle"]:
+            header_id = self._uid("scrollheaderclip")
+            self.defs.append(f'<clipPath id="{header_id}"><rect x="{column_left:.2f}" y="0" width="{column_width:.2f}" height="{body.top():.2f}"/></clipPath>')
+            self.body.append(f'<g clip-path="url(#{header_id})">')
+            if m["title"]:
+                ts = float(props.get("titleSize", 18) or 18)
+                self.body.append(f'<text x="{column_left:.2f}" y="{m["pad"] + ts * 0.92:.2f}" font-family="{family},sans-serif" font-size="{ts:.2f}" font-weight="{int(props.get("fontWeight", 700))}" fill="{self._esc(props.get("titleColor", "#f1f5f2"))}">{self._esc(m["title"])}</text>')
+            if m["subtitle"]:
+                ss = float(props.get("subtitleSize", 12) or 12)
+                sy = m["pad"] + m["title_h"] + (3.0 if m["title"] else 0.0) + ss * 0.92
+                self.body.append(f'<text x="{column_left:.2f}" y="{sy:.2f}" font-family="{family},sans-serif" font-size="{ss:.2f}" letter-spacing=".4" fill="{self._esc(props.get("subtitleColor", "#8fa8b5"))}">{self._esc(m["subtitle"])}</text>')
+            self.body.append("</g>")
         if props.get("divider") and m["header_content_h"]:
             ly = m["pad"] + m["header_content_h"] + 4.0
-            self.body.append(f'<line x1="{m["pad"]:.2f}" y1="{ly:.2f}" x2="{w - m["pad"]:.2f}" y2="{ly:.2f}" stroke="{self._esc(props.get("dividerColor", "#2c4656"))}" stroke-width="1"/>')
-        body = m["body"]
+            self.body.append(f'<line x1="{column_left:.2f}" y1="{ly:.2f}" x2="{column_left + column_width:.2f}" y2="{ly:.2f}" stroke="{self._esc(props.get("dividerColor", "#2c4656"))}" stroke-width="1"/>')
         cid = self._uid("scrollclip")
         self.defs.append(f'<clipPath id="{cid}"><rect x="{body.x():.2f}" y="{body.y():.2f}" width="{body.width():.2f}" height="{body.height():.2f}"/></clipPath>')
         self.body.append(f'<g clip-path="url(#{cid})" font-family="{family},sans-serif" font-size="{float(props.get("fontSize", 14) or 14):.2f}" font-weight="{int(props.get("fontWeight", 500))}" letter-spacing="{float(props.get("letterSpacing", 0) or 0):.2f}" fill="{self._esc(props.get("textColor", "#dce9ee"))}">')

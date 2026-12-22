@@ -410,6 +410,9 @@ _VISIBLE_TEXT_FIELDS = {
     "label": ("text",),
     "slot": ("glyph",),
     "slider": ("label",),
+    # v1.6.6：长页也属于库项；默认关闭示例文字时标题/副标题/正文全部留空，
+    # 只保留长页外观与滚动条，待用户自己输入或放入内嵌模块。
+    "scroll": ("title", "subtitle", "content"),
 }
 
 

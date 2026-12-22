@@ -202,6 +202,14 @@ class Inspector(QWidget):
 
     def _install_wheel_guards(self) -> None:
         self._wheel_spin_edits = {}
+        # v1.6.6：多行属性文本在未点击聚焦时也不能滚动自身内容；滚轮应滚外层属性面板。
+        # QPlainTextEdit 的滚轮实际投递到 viewport（滚动条则是其子 QScrollBar），都要守卫。
+        self._wheel_text_edits = {}
+        for widget in self.content.findChildren(CommitTextEdit):
+            for target in (widget, widget.viewport(), widget.verticalScrollBar(), widget.horizontalScrollBar()):
+                if target is not None:
+                    target.installEventFilter(self)
+                    self._wheel_text_edits[target] = widget
         for widget in self.content.findChildren(QWidget):
             if isinstance(widget, QScrollBar):
                 continue
@@ -231,6 +239,13 @@ class Inspector(QWidget):
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.Wheel:
+            text_edit = getattr(self, "_wheel_text_edits", {}).get(watched)
+            if text_edit is not None:
+                # 只有先点进这个文本域（光标在里面，或点过它自己的滚动条）才滚它自己的长文；
+                # 否则和外层面板共用滚轮，避免只是鼠标经过就把属性正文滚跑。
+                focus = QApplication.focusWidget()
+                if text_edit.hasFocus() or (focus is not None and (focus is text_edit or text_edit.isAncestorOf(focus))):
+                    return super().eventFilter(watched, event)
             spin = getattr(self, "_wheel_spin_edits", {}).get(watched)
             if spin is not None and watched.hasFocus():
                 QApplication.sendEvent(spin, event)
@@ -1067,28 +1082,19 @@ class Inspector(QWidget):
         props = node["props"]
         self._add(make_field("顶部固定标题（可留空）", self._line("node", "props.title", "例如：旅者手册", max_length=80), self.content))
         self._add(make_field("固定副标题（可留空）", self._line("node", "props.subtitle", "可留空或写简短说明", max_length=140), self.content))
-        self._hint("正文每行一条、过长自动换行，标题固定在顶部。选中一个长页后，点击左侧普通模块或把卡片拖进正文，就会嵌入该页面一起滚动；在画布上点选内嵌模块可直接拖动、缩放、旋转并单独改属性。滚轮：长页上滚动，Ctrl+滚轮始终缩放画布。")
+        if compact:
+            # v1.6.6：精简只留文字内容 + 最常用的滚动条所在侧/宽度；字号、X/Y 微调、显示开关、
+            # 滚动位置与回顶全部收进完整属性，避免长页首屏比普通模块长出数屏。
+            self._hint("正文每行一条、过长自动换行，标题固定；可在页内放入模块。长页上滚轮滚动、Ctrl+滚轮缩放。")
+        else:
+            self._hint("正文每行一条、过长自动换行，标题固定在顶部。选中一个长页后，点击左侧普通模块或把卡片拖进正文，就会嵌入该页面一起滚动；在画布上点选内嵌模块可直接拖动、缩放、旋转并单独改属性。滚轮：长页上滚动，Ctrl+滚轮始终缩放画布。")
         self._add(make_field("长页正文（每行一条）", self._textarea("node", "props.content", 118, "在这里输入长页内容，每行一条…"), self.content))
         if compact:
-            self._add(make_field("标题 / 正文字号", self._row([
-                self._number("node", "props.titleSize", 6, 300, 1, 0),
-                self._number("node", "props.fontSize", 6, 300, 1, 0),
-            ], spacing=4), self.content))
             self._add(self._row([
-                make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content),
                 make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
+                make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content),
             ], spacing=6))
-            self._add(self._row([
-                make_field("水平微调 X（正=右）", self._number("node", "props.scrollbarOffsetX", -20000, 20000, 1, 0, "", " px"), self.content),
-                make_field("垂直微调 Y（正=下）", self._number("node", "props.scrollbarOffsetY", -20000, 20000, 1, 0, "", " px"), self.content),
-            ], spacing=6))
-            self._add(self._toggle_row("显示滚动条", "node", "props.showScrollbar"))
-            self._add(make_field("当前滚动位置（px，0 = 顶部）", self._number("node", "props.scrollY", 0, 10000000, 1, 0, "", " px"), self.content))
-            reset = QPushButton("回到长页顶部", self.content)
-            reset.setObjectName("subtleButton")
-            reset.setToolTip("把当前长页滚回最上方；不会删除任何正文。")
-            reset.clicked.connect(self._scroll_to_top)
-            self._add(reset)
+            return
         else:
             self._section("长页文字排版")
             self._add(self._row([
@@ -1118,7 +1124,7 @@ class Inspector(QWidget):
             ]))
             self._add(self._toggle_row("标题下方画分隔线", "node", "props.divider"))
             self._section("滚动条与滚动位置")
-            self._hint("滚动条可放左侧或右侧，X 以向右为正微调水平位置，Y 以向下为正调整轨道顶部（默认轨道下沿固定，向下时相应缩短）。滑块高度默认按「可见区 / 全文高度」自适应；填大于 0 的固定高度才会覆盖自动值。")
+            self._hint("滚动条可放左侧或右侧，X 以向右为正微调水平位置，Y 以向下为正调整轨道顶部（默认轨道下沿固定，向下时相应缩短）。标题、副标题、正文和分隔线会自动排在滚动条旁边的最大可用文字列，轨道移动或加宽也不会盖住文字。滑块高度默认按「可见区 / 全文高度」自适应；填大于 0 的固定高度才会覆盖自动值。")
             self._add(self._row([
                 make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
                 make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0), self.content),

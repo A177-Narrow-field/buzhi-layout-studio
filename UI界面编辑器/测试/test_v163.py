@@ -409,6 +409,8 @@ class GuiV163Tests(unittest.TestCase):
         self.assertEqual(self.win.store.node(node["id"])["props"]["scrollY"], y_before)
 
     def test_scroll_library_insert_keeps_long_content_and_inspector_adjusts_width_height_text_and_top(self):
+        # v1.6.6：默认关闭示例文字时新长页为空白；此用例验证开启开关后保留原始长文。
+        self.win.library_panel.default_text_toggle.setChecked(True)
         self.win.add_library_item("base_scroll")
         self.pump(5)
         node = self.win.store.selected_nodes()[0]

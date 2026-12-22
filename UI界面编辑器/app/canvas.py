@@ -872,9 +872,12 @@ class CanvasView(QWidget):
         return changed
 
     def wheelEvent(self, event) -> None:
-        delta = event.angleDelta().y()
-        if not delta and event.pixelDelta().y():
-            delta = event.pixelDelta().y() * 8
+        angle_delta, pixel_delta = event.angleDelta().y(), event.pixelDelta().y()
+        # v1.6.6：Windows 开启“滚轮反转/自然滚动”后 Qt 会把 inverted 置真并送出反号 delta。
+        # 不归一化就会出现滚轮向上却继续向下滑、看起来「滑不上去」。统一成正值=向上滚。
+        if event.inverted():
+            angle_delta, pixel_delta = -angle_delta, -pixel_delta
+        delta = angle_delta or pixel_delta * 8
         # v1.6.4 解决放大/滚动冲突：Ctrl+滚轮永远缩放（即使指针在长页或内嵌模块上）；
         # 不按 Ctrl 时，长页上的滚轮优先滚动它自身，普通画布区域仍是直接缩放。
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:

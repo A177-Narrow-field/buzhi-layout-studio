@@ -42,11 +42,13 @@ class GeometryAndHierarchyV164Tests(unittest.TestCase):
         props.update({"scrollbarWidth": 16, "scrollbarGap": 10, "scrollbarOffsetX": 6, "scrollbarOffsetY": 30})
         placed = DocumentRenderer.scroll_metrics(props, rect)
         self.assertEqual((placed["track"].x(), placed["track"].y(), placed["track"].width()), (22, 46, 16))
-        self.assertEqual((placed["track"].bottom(), placed["body"].x(), placed["body"].width()), (284, 42, 302))
+        # v1.6.6：文字列避让轨道实际位置。左侧轨道右缘38 + 间距10 → 正文从48起，净宽296。
+        self.assertEqual((placed["track"].bottom(), placed["body"].x(), placed["body"].width()), (284, 48, 296))
         props["scrollbarSide"] = "right"
         right_placed = DocumentRenderer.scroll_metrics(props, rect)
         self.assertEqual(right_placed["track"].x(), 360 - 16 - 16 + 6)
-        self.assertEqual(right_placed["body"].x(), 16)
+        # 右侧轨道向页边右移后，左边留给文字的空间相应变大：334 - 间距10 - 左pad16 = 308。
+        self.assertEqual((right_placed["body"].x(), right_placed["body"].width()), (16, 308))
         props["scrollbarOffsetY"] = -10
         raised = DocumentRenderer.scroll_metrics(props, rect)
         self.assertEqual((raised["track"].top(), raised["track"].bottom(), raised["track"].height()), (6, 284, 278))
@@ -516,6 +518,16 @@ class GuiV164Tests(unittest.TestCase):
         side.setCurrentIndex(side.findData("left"))
         self.pump(4)
         self.assertEqual(self.win.store.node(scroll["id"])["props"]["scrollbarSide"], "left")
+        # v1.6.6：精简长页不再铺开字号/偏移/显示/滚动位置；只留内容与所在侧、宽度。
+        simple_paths = {b["path"] for b in self.win.inspector.bindings if b["scope"] == "node"}
+        self.assertIn("props.scrollbarSide", simple_paths)
+        self.assertIn("props.scrollbarWidth", simple_paths)
+        for advanced in ("props.scrollbarOffsetX", "props.scrollbarOffsetY", "props.titleSize", "props.fontSize", "props.scrollY", "props.showScrollbar"):
+            self.assertNotIn(advanced, simple_paths)
+        self.assertFalse(any(b.text() == "回到长页顶部" for b in self.win.inspector.content.findChildren(QPushButton)))
+        self.win.inspector.set_mode("full")
+        QTest.qWait(120)
+        self.pump(4)
         ox = self.binding("node", "props.scrollbarOffsetX", "unit")
         oy = self.binding("node", "props.scrollbarOffsetY", "unit")
         ox.spin.setValue(9)
@@ -524,12 +536,11 @@ class GuiV164Tests(unittest.TestCase):
         self.pump(4)
         props = self.win.store.node(scroll["id"])["props"]
         self.assertEqual((props["scrollbarOffsetX"], props["scrollbarOffsetY"]), (9, 18))
-        self.win.inspector.set_mode("full")
-        QTest.qWait(120)
-        self.pump(4)
         metrics = DocumentRenderer.scroll_metrics(props, QRectF(0, 0, scroll["frame"]["width"], scroll["frame"]["height"]), self.win.canvas._children_of(scroll))
-        self.assertEqual((metrics["side"], metrics["track"].x()), ("left", 360 * 0 + 16 + 9))
+        self.assertEqual((metrics["side"], metrics["track"].x()), ("left", 16 + 9))
         self.assertEqual(metrics["track"].y(), 16 + 18)
+        self.assertAlmostEqual(metrics["body"].x(), metrics["track"].right() + props["scrollbarGap"], places=3)
+        self.assertAlmostEqual(metrics["body"].right(), scroll["frame"]["width"] - 16, places=3)
         self.assertIn("左侧", self.binding("node", "props.scrollbarSide", "select").itemText(1))
         self.assertTrue(any("水平微调" in label.text() or "向右为正" in label.text() for label in self.win.inspector.content.findChildren(QLabel)))
         reset = next(b for b in self.win.inspector.content.findChildren(QPushButton) if b.text() == "回到长页顶部")
