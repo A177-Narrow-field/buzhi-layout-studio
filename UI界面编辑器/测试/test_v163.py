@@ -120,14 +120,15 @@ class GuiV163Tests(unittest.TestCase):
         light = [(x, y) for y in range(image.height()) for x in range(image.width())
                  if image.pixelColor(x, y).alpha() > 100 and min(image.pixelColor(x, y).red(), image.pixelColor(x, y).green(), image.pixelColor(x, y).blue()) > 185]
         self.assertGreater(len(light), 110)
-        # 三角头的实色内芯约有 54 像素、宽高都达到 10px；旧版内芯只是一个很小的三角。
-        triangle = [(x, y) for x, y in light if x >= 23]
+        # 三角头的实色内芯约有 54 像素、宽高都达到 10px；v1.6.8 起左右镜像：箭头在左并指向左。
+        triangle = [(x, y) for x, y in light if x <= 16]
         self.assertGreaterEqual(len(triangle), 46)
         self.assertGreaterEqual(max(x for x, _ in triangle) - min(x for x, _ in triangle) + 1, 9)
         self.assertGreaterEqual(max(y for _, y in triangle) - min(y for _, y in triangle) + 1, 9)
-        # 新弧只绕左侧短弧，不再延伸到右上角；右上区域没有任何浅色弧线。
-        self.assertEqual([1 for x, y in light if x >= 21 and y <= 16], [])
-        self.assertLessEqual(max(x for x, y in light if x <= 22), 20)
+        # 新弧只绕右侧短弧，不再延伸到左上角；左上区域没有任何浅色弧线。
+        self.assertEqual([1 for x, y in light if x <= 18 and y <= 20], [])
+        self.assertGreaterEqual(min(x for x, y in light if x >= 22), 22)
+        self.assertEqual(max(x for x, y in light if x >= 22), 32)
 
     def test_rotation_label_in_compact_inspector_is_complete_and_high_contrast(self):
         node = MOD.build_item("base_slider")[0]

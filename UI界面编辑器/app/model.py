@@ -342,8 +342,13 @@ def normalise_document(raw) -> dict:
     by_id = {node["id"]: node for node in nodes}
     for node in nodes:
         parent_id = node.get("parentId")
-        if parent_id is not None and (by_id.get(parent_id, {}).get("type") != "scroll" or by_id[parent_id]["id"] == node["id"]):
-            node.pop("parentId", None)
+        if parent_id is not None:
+            if by_id.get(parent_id, {}).get("type") != "scroll" or by_id[parent_id]["id"] == node["id"]:
+                node.pop("parentId", None)
+            elif float(node["frame"]["y"]) < 0:
+                # v1.6.8：旧稿若把内嵌模块拖到正文顶部之外（Y<0），滚动到顶也抓不到它。
+                # 载入/规范化时移回 Y=0 即可重新拿到；顶层模块的负坐标语义不变。
+                node["frame"]["y"] = 0.0
     return {
         "format": C.FORMAT,
         "version": C.FORMAT_VERSION,
@@ -555,7 +560,9 @@ def nudge_nodes(doc: dict, ids, dx: float, dy: float) -> None:
     for node in doc["nodes"]:
         if node["id"] in wanted and not node.get("locked", False):
             node["frame"]["x"] = clean_number(node["frame"]["x"] + dx, -100000, 100000)
-            node["frame"]["y"] = clean_number(node["frame"]["y"] + dy, -100000, 100000)
+            y = clean_number(node["frame"]["y"] + dy, -100000, 100000)
+            # v1.6.8：内嵌模块的方向键微调同样不能钻出正文顶部。
+            node["frame"]["y"] = max(0.0, y) if node.get("parentId") else y
 
 
 def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:
