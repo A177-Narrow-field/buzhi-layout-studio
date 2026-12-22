@@ -1,0 +1,432 @@
+# -*- coding: utf-8 -*-
+"""GitHub Releases 检查、校验下载与单文件 EXE 自更新。
+
+只做四件事：查最新版、下载到用户数据/更新、核对 SHA-256、用新版 EXE 的
+``--apply-update`` 模式等待旧进程退出后替换旧 EXE 并重新启动。
+更新失败不会覆盖旧 EXE；源码运行只查询，不尝试替换自己。
+"""
+from __future__ import annotations
+
+import ctypes
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+from .version import APP_NAME, APP_VERSION
+
+GITHUB_REPOSITORY = "A177-Narrow-field/buzhi-layout-studio"
+RELEASE_API_URL = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
+RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases/latest"
+ASSET_NAME = "Buzhi-Layout-Studio-Windows.exe"
+UPDATE_DIR_NAME = "更新"
+UPDATE_LOG_NAME = "更新日志.txt"
+APPLY_UPDATE_FLAG = "--apply-update"
+USER_AGENT = f"Buzhi-Layout-Studio/{APP_VERSION}"
+
+
+class UpdateError(RuntimeError):
+    """更新过程中可以向用户解释的错误。"""
+
+
+class UpdateCancelled(UpdateError):
+    """用户主动取消了下载。"""
+
+
+def version_tuple(value: str) -> tuple[int, int, int, int]:
+    """把 ``v1.5.0`` 一类版本文字变成可比较的四段整数。"""
+    text = str(value or "").strip().lstrip("vV")
+    parts: list[int] = []
+    for token in text.split("."):
+        match = re.match(r"\d+", token.strip())
+        parts.append(int(match.group(0)) if match else 0)
+    while len(parts) < 4:
+        parts.append(0)
+    return tuple(parts[:4])  # type: ignore[return-value]
+
+
+def compare_versions(left: str, right: str) -> int:
+    a, b = version_tuple(left), version_tuple(right)
+    return (a > b) - (a < b)
+
+
+def is_newer_version(latest: str, current: str = APP_VERSION) -> bool:
+    return compare_versions(latest, current) > 0
+
+
+def _is_trusted_download_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (
+        host == "github.com" or host.endswith(".githubusercontent.com")
+    )
+
+
+def _read_latest_release(timeout: float = 8.0) -> dict:
+    request = urllib.request.Request(
+        RELEASE_API_URL,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(4 * 1024 * 1024 + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            raise UpdateError(
+                f"GitHub 暂时限制了检查请求（HTTP {exc.code}），请稍后再试。"
+            ) from exc
+        raise UpdateError(f"GitHub 返回 HTTP {exc.code}，请稍后再试。") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", None) or exc
+        raise UpdateError(f"连不上 GitHub：{reason}") from exc
+    if len(raw) > 4 * 1024 * 1024:
+        raise UpdateError("GitHub 返回的数据过大，已停止检查。")
+    try:
+        data = json.loads(raw.decode("utf-8", "replace"))
+    except (ValueError, UnicodeError) as exc:
+        raise UpdateError("GitHub 返回的数据不是有效 JSON。") from exc
+    if not isinstance(data, dict):
+        raise UpdateError("GitHub 返回的版本数据格式不正确。")
+    return data
+
+
+def inspect_release(data: dict, current: str = APP_VERSION) -> dict:
+    """从 GitHub Release 接口数据里找出稳定版、更新说明与 Windows EXE 资产。"""
+    if not isinstance(data, dict):
+        return {"ok": False, "current": current, "error": "GitHub 返回的版本数据格式不正确。"}
+    tag = str(data.get("tag_name") or "").strip()
+    latest = tag.lstrip("vV")
+    if not latest or not re.search(r"\d", latest):
+        return {"ok": False, "current": current, "error": "GitHub 的返回里没有版本号。"}
+    asset_info: dict = {}
+    for item in data.get("assets") or []:
+        if isinstance(item, dict) and item.get("name") == ASSET_NAME:
+            asset_info = {
+                "name": ASSET_NAME,
+                "url": str(item.get("browser_download_url") or ""),
+                "size": int(item.get("size") or 0),
+                "digest": str(item.get("digest") or "").strip().lower(),
+            }
+            break
+    return {
+        "ok": True,
+        "current": current,
+        "latest": latest,
+        "tag": tag,
+        "has_update": is_newer_version(latest, current),
+        "notes": str(data.get("body") or "").strip()[:1200],
+        "page": str(data.get("html_url") or RELEASES_PAGE_URL),
+        "published_at": str(data.get("published_at") or ""),
+        "asset": asset_info,
+    }
+
+
+def check_for_updates(current: str = APP_VERSION, fetcher=None, timeout: float = 8.0) -> dict:
+    """查询最新 Release；任何网络错误都以 ``ok=False`` 返回，不抛给界面。"""
+    try:
+        data = fetcher() if fetcher is not None else _read_latest_release(timeout=timeout)
+    except UpdateError as exc:
+        return {"ok": False, "current": current, "error": str(exc)}
+    except Exception as exc:  # 第三方 fetch 替身或意外数据也不能拖垮设置窗口
+        return {"ok": False, "current": current, "error": f"检查更新失败：{exc}"}
+    return inspect_release(data, current)
+
+
+def _check_digest(digest: str) -> str:
+    clean = str(digest or "").strip().lower()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", clean):
+        raise UpdateError("这个 Release 缺少有效的 SHA-256 校验值，无法安全更新。")
+    return clean.split(":", 1)[1]
+
+
+def download_update(
+    release: dict,
+    dest_dir,
+    progress=None,
+    cancel: threading.Event | None = None,
+    opener=None,
+    timeout: float = 45.0,
+    chunk_size: int = 256 * 1024,
+) -> Path:
+    """下载 Windows 单文件 EXE，核对大小与 GitHub 提供的 SHA-256 后再落盘。"""
+    asset = release.get("asset") if isinstance(release, dict) else None
+    if not isinstance(asset, dict) or not asset.get("url"):
+        raise UpdateError("这个 Release 里没有找到 Windows EXE，请稍后再试或打开发布页。")
+    if asset.get("name") != ASSET_NAME:
+        raise UpdateError("更新资产名称不符合预期。")
+    url = str(asset.get("url") or "")
+    if not _is_trusted_download_url(url):
+        raise UpdateError("更新下载地址不是受信任的 GitHub HTTPS 地址。")
+    expected_hash = _check_digest(asset.get("digest", ""))
+    expected_size = int(asset.get("size") or 0)
+    latest = str(release.get("latest") or "latest").strip().lstrip("vV")
+    safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", latest) or "latest"
+    folder = Path(dest_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    final_path = folder / f"Buzhi-Layout-Studio-Windows-v{safe_version}.exe"
+    part_path = final_path.with_name(final_path.name + ".part")
+    try:
+        if part_path.exists():
+            part_path.unlink()
+    except OSError as exc:
+        raise UpdateError(f"无法写入更新目录：{exc}") from exc
+
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    received = 0
+    hasher = hashlib.sha256()
+    succeeded = False
+    try:
+        open_url = opener or urllib.request.urlopen
+        with open_url(request, timeout=timeout) as response:
+            headers = getattr(response, "headers", {}) or {}
+            declared = int(headers.get("Content-Length") or 0)
+            if expected_size and declared and declared != expected_size:
+                raise UpdateError("下载响应的大小与 Release 不一致，已停止下载。")
+            with open(part_path, "wb") as handle:
+                while True:
+                    if cancel is not None and cancel.is_set():
+                        raise UpdateCancelled("已取消下载。")
+                    block = response.read(chunk_size)
+                    if not block:
+                        break
+                    handle.write(block)
+                    hasher.update(block)
+                    received += len(block)
+                    if progress is not None:
+                        progress(received, expected_size or declared or 0)
+                handle.flush()
+                os.fsync(handle.fileno())
+        if cancel is not None and cancel.is_set():
+            raise UpdateCancelled("已取消下载。")
+        if expected_size and received != expected_size:
+            raise UpdateError("下载的文件不完整，已丢弃。")
+        if hasher.hexdigest().lower() != expected_hash:
+            raise UpdateError("更新文件 SHA-256 校验失败，已丢弃下载，旧版本未改动。")
+        os.replace(part_path, final_path)
+        succeeded = True
+        return final_path
+    except UpdateCancelled:
+        raise
+    except UpdateError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise UpdateError(f"下载更新失败：{exc}") from exc
+    finally:
+        if not succeeded:
+            try:
+                part_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def cleanup_update_files(data_dir, attempts: int = 1, delay: float = 0.0) -> list[str]:
+    """删除 ``用户数据/更新`` 里的旧下载/半截文件，只保留排错日志。"""
+    folder = Path(data_dir) / UPDATE_DIR_NAME
+    if not folder.is_dir():
+        return []
+    leftover: list[Path] = []
+    for attempt in range(max(1, int(attempts))):
+        leftover = []
+        for item in list(folder.iterdir()):
+            if item.name == UPDATE_LOG_NAME:
+                continue
+            try:
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+            except OSError:
+                leftover.append(item)
+        if not leftover or attempt + 1 >= int(attempts):
+            break
+        if delay > 0:
+            time.sleep(float(delay))
+    return [item.name for item in leftover]
+
+
+def append_update_log(data_dir, message: str) -> None:
+    try:
+        folder = Path(data_dir) / UPDATE_DIR_NAME
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / UPDATE_LOG_NAME, "a", encoding="utf-8") as handle:
+            handle.write(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {message.rstrip()}\n")
+    except OSError:
+        pass
+
+
+def can_self_update() -> bool:
+    return sys.platform == "win32" and bool(getattr(sys, "frozen", False))
+
+
+def _detached_flags() -> int:
+    if sys.platform == "win32":
+        return (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    return 0
+
+
+def _spawn_detached(args: list[str], cwd: str):
+    return subprocess.Popen(
+        args,
+        cwd=cwd,
+        close_fds=True,
+        creationflags=_detached_flags(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def build_helper_command(source_exe, target_exe, old_pid: int) -> list[str]:
+    source = str(Path(source_exe).resolve())
+    target = str(Path(target_exe).resolve())
+    return [source, APPLY_UPDATE_FLAG, str(int(old_pid)), target, source]
+
+
+def launch_update_helper(downloaded_path, target_exe=None, old_pid: int | None = None) -> int:
+    """启动刚下载的新版 EXE 当更新助手；旧进程退出后由它替换并重启。"""
+    if not can_self_update():
+        raise UpdateError("当前是源码运行，不能自动替换程序；请下载新版 EXE。")
+    source = Path(downloaded_path).resolve()
+    target = Path(target_exe or sys.executable).resolve()
+    if not source.is_file():
+        raise UpdateError("下载的新版本 EXE 不见了，请重新下载。")
+    if source == target:
+        raise UpdateError("更新文件与当前程序是同一个文件，无法替换。")
+    pid = int(os.getpid() if old_pid is None else old_pid)
+    process = _spawn_detached(build_helper_command(source, target, pid), str(source.parent))
+    return int(process.pid)
+
+
+def _wait_for_pid_exit(pid: int, timeout: float = 30.0) -> bool:
+    """等待旧进程退出。Windows 用一个真实的进程句柄，避免 PID 复用误判。"""
+    if int(pid) <= 0:
+        return True
+    if sys.platform != "win32":
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        while time.monotonic() < deadline:
+            try:
+                os.kill(int(pid), 0)
+            except OSError:
+                return True
+            time.sleep(0.15)
+        return False
+    try:
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
+        if not handle:
+            return True  # 进程已经退出
+        try:
+            result = kernel32.WaitForSingleObject(handle, int(max(0.0, float(timeout)) * 1000))
+            return result in (0x00000000, 0x00000080)  # signaled / abandoned
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        # 极老的系统 API 意外不可用时退回短轮询；不因等待辅助函数本身阻断更新。
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        while time.monotonic() < deadline:
+            try:
+                os.kill(int(pid), 0)
+            except OSError:
+                return True
+            time.sleep(0.15)
+        return False
+
+
+def apply_update(source_exe, target_exe, old_pid: int = 0, *, wait_old: bool = True,
+                 launch: bool = True, log_dir=None) -> bool:
+    """更新助手本体：复制新版到目标同目录、等旧进程退出、原子替换并重新启动。
+
+    任何一步失败都保留原 EXE，并尽力把旧版本重新打开；返回是否替换成功。
+    旧进程还活着时不会强行覆盖，也不会启动第二个旧版本实例。
+    """
+    source = Path(source_exe).resolve()
+    target = Path(target_exe).resolve()
+    staged = target.with_name(target.name + ".update-new")
+    can_restart = False
+    try:
+        if not source.is_file():
+            raise UpdateError("下载好的新版 EXE 不存在。")
+        if not target.parent.is_dir():
+            raise UpdateError("当前程序所在目录不存在。")
+        try:
+            if staged.exists():
+                staged.unlink()
+        except OSError as exc:
+            raise UpdateError(f"无法清理上次更新残留：{exc}") from exc
+        try:
+            shutil.copyfile(source, staged)
+        except OSError as exc:
+            raise UpdateError(f"无法准备新版文件：{exc}") from exc
+        if wait_old and int(old_pid) > 0 and not _wait_for_pid_exit(int(old_pid), 30.0):
+            return False
+        can_restart = True
+        deadline = time.monotonic() + 45.0
+        while True:
+            try:
+                os.replace(staged, target)
+                break
+            except PermissionError as exc:
+                if time.monotonic() >= deadline:
+                    raise UpdateError("程序文件仍在被占用，更新没有写入。") from exc
+                time.sleep(0.2)
+        if launch:
+            _spawn_detached([str(target)], str(target.parent))
+        return True
+    except Exception as exc:
+        if log_dir is not None:
+            append_update_log(log_dir, f"自动替换失败：{exc}")
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if launch and can_restart and target.is_file():
+            try:
+                _spawn_detached([str(target)], str(target.parent))
+            except OSError:
+                pass
+        return False
+
+
+def apply_update_helper_cli(argv: list[str]) -> int:
+    """新版 EXE 的 ``--apply-update`` 入口；不加载 Qt 窗口。"""
+    try:
+        if len(argv) < 4 or argv[1] != APPLY_UPDATE_FLAG:
+            return 2
+        old_pid = int(argv[2])
+        target = Path(argv[3])
+        source = Path(argv[4]) if len(argv) >= 5 else Path(sys.executable)
+    except Exception:
+        return 2
+    ok = apply_update(
+        source,
+        target,
+        old_pid,
+        wait_old=True,
+        launch=True,
+        log_dir=target.parent / "用户数据",
+    )
+    return 0 if ok else 1

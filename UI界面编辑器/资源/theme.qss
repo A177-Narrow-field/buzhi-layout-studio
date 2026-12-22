@@ -1058,3 +1058,15 @@ QMenu::indicator {
     height: 13px;
     margin-left: 4px;
 }
+
+
+/* 软件总设置 · 更新下载进度 */
+QProgressBar#updateProgress {
+    background-color: #0c141c;
+    border: 1px solid #28404c;
+    border-radius: 4px;
+}
+QProgressBar#updateProgress::chunk {
+    background-color: #74e2bd;
+    border-radius: 3px;
+}

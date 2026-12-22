@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""重新打包 Windows 独立版（PyInstaller onedir）。
+"""重新打包 Windows 独立版（PyInstaller 单文件 EXE）。
 
 用法（在工程目录下）：
     python 工具/打包.py
 
-输出：发布/布置工坊/布置工坊.exe（整个文件夹可拷贝给没有装 Python / PySide6 的电脑）。
+输出：发布/布置工坊.exe。一个 EXE 即可直接运行；GitHub Release 附件使用稳定英文名
+``Buzhi-Layout-Studio-Windows.exe``，供设置里的「检查版本更新」直接下载替换。
 只依赖 PySide6 的 Core / Gui / Widgets / Svg；已排除 WebEngine / Quick / QML / 测试库等。
+Qt 临时解包目录由 PyInstaller 退出时自动清理，用户工程在 EXE 旁的 用户数据/。
 """
 from __future__ import annotations
 
@@ -28,7 +30,7 @@ def main() -> int:
             return 1
     cmd = [
         sys.executable, "-m", "PyInstaller",
-        "--noconfirm", "--clean", "--onedir", "--windowed",
+        "--noconfirm", "--clean", "--onefile", "--windowed",
         "--name", "布置工坊",
         "--distpath", str(ROOT / "发布"),
         "--workpath", str(ROOT / "构建缓存"),
@@ -37,7 +39,7 @@ def main() -> int:
         "--add-data", f"{resources};资源",
         "--add-data", f"{examples};示例",
     ]
-    # 这些模块没有被使用；排除后安装包约 110 MB（未排除时会带入大量 Qt 组件）。
+    # 这些模块没有被使用；排除后单文件体积更小（未排除时会带入大量 Qt 组件）。
     for module in (
         "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
         "PySide6.QtQuick", "PySide6.QtQuickWidgets", "PySide6.QtQml", "PySide6.QtQuick3D",
@@ -48,18 +50,16 @@ def main() -> int:
         cmd += ["--exclude-module", module]
     cmd.append(str(entry))
     started = time.time()
-    print("开始打包，约需 1–2 分钟……")
+    print("开始打包单文件 EXE，约需 2–4 分钟……")
     # 直接继承控制台输出：PowerShell 把 PyInstaller 的 INFO 写到 stderr 属于正常现象。
     code = subprocess.call(cmd, cwd=str(ROOT))
     if code != 0:
         print(f"打包失败，退出码 {code}。可查看 构建缓存/布置工坊/warn-布置工坊.txt。")
         return code
-    out = ROOT / "发布" / "布置工坊" / "布置工坊.exe"
-    files = list((ROOT / "发布" / "布置工坊").rglob("*"))
-    total = sum(p.stat().st_size for p in files if p.is_file())
+    out = ROOT / "发布" / "布置工坊.exe"
     print(f"完成：{out}")
-    print(f"共 {sum(1 for p in files if p.is_file())} 个文件，约 {total / 1024 / 1024:.1f} MB；用时 {time.time() - started:.0f} 秒。")
-    print("提示：发布的是整个「发布/布置工坊」文件夹；用户数据会在这个文件夹下的「用户数据」里。")
+    print(f"单文件 EXE，约 {out.stat().st_size / 1024 / 1024:.1f} MB；用时 {time.time() - started:.0f} 秒。")
+    print("提示：直接运行该 EXE；用户数据在 EXE 旁的 用户数据/。发布到 GitHub 时附件名用 Buzhi-Layout-Studio-Windows.exe。")
     return 0
 
 

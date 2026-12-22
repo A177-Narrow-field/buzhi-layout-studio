@@ -2,10 +2,10 @@
 
 把游戏界面截图变成可编辑的布局稿。
 
-[![下载](https://img.shields.io/badge/下载-Windows%20便携版-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/latest/download/Buzhi-Layout-Studio-Windows.zip)
+[![下载](https://img.shields.io/badge/下载-Windows%20EXE-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/latest/download/Buzhi-Layout-Studio-Windows.exe)
 
-Windows 10 / 11。解压即用，不用装 Python，不联网。
+Windows 10 / 11。下载单个 EXE，双击即用，不用装 Python。编辑全程离线，只有点击「检查版本更新」时才访问 GitHub。
 
-面板、按钮、文字、进度条、物品格、图片和背景都能改；可导出 PNG / SVG，也能把布局交给 AI 继续修改。
+面板、按钮、文字、进度条、物品格、图片和背景都能改；可导出 PNG / SVG。设置里可检查版本、下载校验并自动重启更新。
 
 [使用说明](UI界面编辑器/README.md) · [示例](UI界面编辑器/示例) · [更新日志](CHANGELOG.md) · [开发者文档](UI界面编辑器规则或文档/开发文档.md) · [MIT License](LICENSE)

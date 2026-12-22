@@ -638,6 +638,20 @@ class MainWindow(QMainWindow):
         self.show_toast(f"已保存{suffix}到工程库：{self.store.doc['meta']['name']}", 3200)
         return True
 
+    def prepare_for_update(self) -> bool:
+        """自动更新重启前先把已关联工程或未入库草稿写盘，成功后才允许替换 EXE。"""
+        self.store.finish_edit()
+        if not self.store.dirty:
+            return True
+        if self.store.project_id:
+            return bool(self._save_linked(backup=False, silent=True))
+        try:
+            self.storage.save_draft(self.store.doc)
+            return True
+        except Exception as exc:
+            self.storage.log(f"更新前保存草稿失败：{exc}")
+            return False
+
     def closeEvent(self, event) -> None:
         self.store.finish_edit()
         self._autosave_timer.stop()

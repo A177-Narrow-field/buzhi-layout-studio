@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import json
+import re
+import threading
 from datetime import datetime
+from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+                               QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+                               QScrollArea, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from . import catalog as C
 from . import icons
 from . import model as M
 from . import theme
+from . import updater as U
 from .painting import DocumentRenderer
 from .storage import Storage
 from .version import APP_VERSION
@@ -42,6 +46,25 @@ def _format_time(value: str) -> str:
         return dt.strftime("%Y-%m-%d %H:%M")
     except Exception:
         return str(value)[:16]
+
+
+def _plain_release_notes(text: str) -> str:
+    """把 Release 的常见 Markdown 压成清爽纯文本，避免更新卡片露出 #、**、反引号。"""
+    lines: list[str] = []
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            if lines and lines[-1]:
+                lines.append("")
+            continue
+        if line.startswith("```"):
+            continue
+        line = re.sub(r"^#{1,6}\s*", "", line)
+        line = re.sub(r"^[-*+]\s+", "• ", line)
+        line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        lines.append(line)
+    return "\n".join(lines).strip()[:1200]
 
 
 class GalleryDialog(QDialog):
@@ -581,6 +604,46 @@ class AiHandoffDialog(QDialog):
         QMessageBox.information(self, "导出成功", f"交接说明已导出到：\n{path}")
 
 
+class _UpdateTask(QObject):
+    """把网络/文件操作放到守护线程，结果通过 Qt 队列信号回到界面线程。"""
+    succeeded = Signal(object)
+    failed = Signal(str)
+    cancelled = Signal()
+    progress = Signal(int, int)
+
+    def __init__(self, work, parent=None):
+        super().__init__(parent)
+        self.work = work
+        self.cancel_event = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self.thread = threading.Thread(target=self._run, name="buzhi-update", daemon=True)
+        self.thread.start()
+
+    def is_running(self) -> bool:
+        return bool(self.thread and self.thread.is_alive())
+
+    def _emit_progress(self, received, total) -> None:
+        self.progress.emit(int(received), int(total))
+
+    def _run(self) -> None:
+        try:
+            result = self.work(self._emit_progress, self.cancel_event)
+        except U.UpdateCancelled:
+            self.cancelled.emit()
+        except Exception as exc:
+            try:
+                self.failed.emit(str(exc) or exc.__class__.__name__)
+            except RuntimeError:
+                pass
+        else:
+            if self.cancel_event.is_set():
+                self.cancelled.emit()
+            else:
+                self.succeeded.emit(result)
+
+
 class SettingsDialog(QDialog):
     """软件级总设置：这些偏好属于整个布置工坊，不是任一模块或当前工程的属性。"""
     ROWS = [
@@ -589,21 +652,22 @@ class SettingsDialog(QDialog):
         ("autosave", "自动保存草稿", "停止编辑约 1 秒后，把尚未入库的修改写成恢复草稿。关闭后请及时用「保存工程」；正常关闭窗口时仍会保留一份恢复副本，避免误丢工作。手动 Ctrl+S 与工程备份始终不受此开关影响。"),
     ]
 
-    def __init__(self, settings: dict | None = None, parent=None):
+    def __init__(self, settings: dict | None = None, parent=None, *, checker=None, downloader=None,
+                 installer=None, can_self_update=None, quit_callback=None, data_dir=None):
         super().__init__(parent)
         self.setObjectName("appDialog")
         self.setWindowTitle("软件总设置 · 布置工坊")
         self.setModal(True)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
-        self.resize(650, 540)
-        self.setMinimumSize(560, 460)
+        self.resize(700, 720)
+        self.setMinimumSize(600, 660)
         values = {"show_grid": True, "snap": True, "autosave": True}
         values.update(settings or {})
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 20, 24, 18)
-        outer.setSpacing(12)
+        outer.setSpacing(10)
         top = QHBoxLayout()
-        title_box, _ = _title_block("软件总设置", "整个布置工坊的全局偏好：网格、吸附、自动草稿。不属于某个按钮或某份布局的样式。", self)
+        title_box, _ = _title_block("软件总设置", "整个布置工坊的全局偏好：网格、吸附、自动草稿与版本更新。不属于某个按钮或某份布局的样式。", self)
         top.addWidget(title_box, 1)
         outer.addLayout(top)
 
@@ -615,10 +679,10 @@ class SettingsDialog(QDialog):
             row = QFrame(self)
             row.setObjectName("settingsRow")
             row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(14, 11, 14, 11)
+            row_layout.setContentsMargins(14, 9, 14, 9)
             row_layout.setSpacing(16)
             texts = QVBoxLayout()
-            texts.setSpacing(4)
+            texts.setSpacing(3)
             name = QLabel(title, row)
             name.setObjectName("settingsRowTitle")
             detail = QLabel(desc, row)
@@ -634,6 +698,86 @@ class SettingsDialog(QDialog):
             self.switches[key] = switch
             outer.addWidget(row)
 
+        # ---------- 版本更新（点击检查时才联网；源码运行只打开发布页） ----------
+        self._checker = checker or (lambda: U.check_for_updates(APP_VERSION))
+        self._downloader = downloader or U.download_update
+        self._installer = installer or U.launch_update_helper
+        self._can_self_update = U.can_self_update() if can_self_update is None else bool(can_self_update)
+        self._quit_callback = quit_callback or (lambda: QApplication.instance().quit() if QApplication.instance() else None)
+        if data_dir is None:
+            storage = getattr(parent, "storage", None)
+            data_dir = getattr(storage, "data_dir", None) or (Path(__file__).resolve().parent.parent / "用户数据")
+        self._update_data_dir = Path(data_dir)
+        self._available_update: dict | None = None
+        self._check_task: _UpdateTask | None = None
+        self._download_task: _UpdateTask | None = None
+        self._downloading = False
+        self._restarting = False
+
+        update_title = QLabel("版本更新", self)
+        update_title.setObjectName("dialogSectionTitle")
+        outer.addWidget(update_title)
+        update_card = QFrame(self)
+        update_card.setObjectName("settingsRow")
+        update_layout = QVBoxLayout(update_card)
+        update_layout.setContentsMargins(14, 10, 14, 10)
+        update_layout.setSpacing(7)
+        update_head = QHBoxLayout()
+        update_head.setSpacing(14)
+        update_texts = QVBoxLayout()
+        update_texts.setSpacing(3)
+        self.update_title_label = QLabel(f"布置工坊 v{APP_VERSION}", update_card)
+        self.update_title_label.setObjectName("settingsRowTitle")
+        update_desc = QLabel("检查 GitHub Releases 上的最新版本。更新会保留本地工程与设置。", update_card)
+        update_desc.setObjectName("settingsRowDesc")
+        update_desc.setWordWrap(True)
+        update_texts.addWidget(self.update_title_label)
+        update_texts.addWidget(update_desc)
+        update_head.addLayout(update_texts, 1)
+        self.check_update_button = QPushButton("检查版本更新", update_card)
+        self.check_update_button.setObjectName("primaryButton")
+        self.check_update_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.check_update_button.setToolTip("只在点击时访问 GitHub Releases，不会在后台自动检查或上传工程。")
+        self.check_update_button.clicked.connect(self.start_update_check)
+        update_head.addWidget(self.check_update_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        update_layout.addLayout(update_head)
+
+        self.update_status = QLabel(f"当前版本 v{APP_VERSION}。点击「检查版本更新」查看是否有新版本。", update_card)
+        self.update_status.setObjectName("settingsRowDesc")
+        self.update_status.setWordWrap(True)
+        self.update_status.setTextFormat(Qt.TextFormat.PlainText)
+        update_layout.addWidget(self.update_status)
+        self.update_notes = QLabel("", update_card)
+        self.update_notes.setWordWrap(True)
+        self.update_notes.setTextFormat(Qt.TextFormat.PlainText)
+        self.update_notes.setStyleSheet("color:#b8cdca; background-color:#0d171f; border:1px solid #223a46; border-radius:6px; padding:7px 9px;")
+        self.update_notes.hide()
+        update_layout.addWidget(self.update_notes)
+        self.update_progress = QProgressBar(update_card)
+        self.update_progress.setObjectName("updateProgress")
+        self.update_progress.setFixedHeight(9)
+        self.update_progress.setTextVisible(False)
+        self.update_progress.setRange(0, 100)
+        self.update_progress.setValue(0)
+        self.update_progress.hide()
+        update_layout.addWidget(self.update_progress)
+        update_actions = QHBoxLayout()
+        update_actions.addStretch(1)
+        self.open_release_button = QPushButton("打开发布页", update_card)
+        self.open_release_button.setObjectName("subtleButton")
+        self.open_release_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_release_button.clicked.connect(self.open_release_page)
+        self.open_release_button.hide()
+        update_actions.addWidget(self.open_release_button)
+        self.install_update_button = QPushButton("下载并安装更新", update_card)
+        self.install_update_button.setObjectName("primaryButton")
+        self.install_update_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.install_update_button.clicked.connect(self.install_available_update)
+        self.install_update_button.hide()
+        update_actions.addWidget(self.install_update_button)
+        update_layout.addLayout(update_actions)
+        outer.addWidget(update_card)
+
         note = QLabel("这些设置保存在用户数据/设置.json，下次启动继续生效。软件版本 " + APP_VERSION + " · 打开总设置：Ctrl+,（逗号）或顶栏齿轮「设置」。\n提示：工具栏的网格/吸附按钮是快速切换；要连同自动草稿一起保存偏好，请用这个总设置。", self)
         note.setObjectName("aiNotice")
         note.setWordWrap(True)
@@ -641,23 +785,23 @@ class SettingsDialog(QDialog):
         outer.addStretch(1)
 
         footer = QHBoxLayout()
-        reset = QPushButton("恢复默认", self)
-        reset.setObjectName("subtleButton")
-        reset.setCursor(Qt.CursorShape.PointingHandCursor)
-        reset.setToolTip("把三项偏好恢复为默认（显示网格、启用吸附、自动保存草稿），再点「保存设置」生效。")
-        reset.clicked.connect(self.reset_defaults)
-        footer.addWidget(reset)
+        self.reset_button = QPushButton("恢复默认", self)
+        self.reset_button.setObjectName("subtleButton")
+        self.reset_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.reset_button.setToolTip("把三项偏好恢复为默认（显示网格、启用吸附、自动保存草稿），再点「保存设置」生效。")
+        self.reset_button.clicked.connect(self.reset_defaults)
+        footer.addWidget(self.reset_button)
         footer.addStretch(1)
-        cancel = QPushButton("取消", self)
-        cancel.setObjectName("subtleButton")
-        cancel.setCursor(Qt.CursorShape.PointingHandCursor)
-        cancel.clicked.connect(self.reject)
-        footer.addWidget(cancel)
-        ok = QPushButton("保存设置", self)
-        ok.setObjectName("primaryButton")
-        ok.setCursor(Qt.CursorShape.PointingHandCursor)
-        ok.clicked.connect(self.accept)
-        footer.addWidget(ok)
+        self.cancel_button = QPushButton("取消", self)
+        self.cancel_button.setObjectName("subtleButton")
+        self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cancel_button.clicked.connect(self.reject)
+        footer.addWidget(self.cancel_button)
+        self.ok_button = QPushButton("保存设置", self)
+        self.ok_button.setObjectName("primaryButton")
+        self.ok_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ok_button.clicked.connect(self.accept)
+        footer.addWidget(self.ok_button)
         outer.addLayout(footer)
 
     def values(self) -> dict:
@@ -666,6 +810,191 @@ class SettingsDialog(QDialog):
     def reset_defaults(self) -> None:
         for switch in self.switches.values():
             switch.setChecked(True)
+
+    # ------------------------------------------------------------------ 版本更新
+    def _set_update_status(self, text: str, tone: str = "muted") -> None:
+        colors = {"muted": "#8ea3aa", "found": "#9aefd2", "error": "#ffb08a", "busy": "#d7e5e3"}
+        self.update_status.setText(text)
+        self.update_status.setStyleSheet("color:" + colors.get(tone, colors["muted"]) + ";")
+
+    def _reset_update_actions(self) -> None:
+        self.update_progress.hide()
+        self.open_release_button.hide()
+        self.install_update_button.hide()
+        self.install_update_button.setEnabled(True)
+        self.update_notes.hide()
+        self.update_notes.clear()
+
+    def start_update_check(self) -> None:
+        """设置里的「检查版本更新」：手动查询 GitHub 最新 Release。"""
+        if self._check_task is not None and self._check_task.is_running():
+            return
+        self._available_update = None
+        self._reset_update_actions()
+        self.check_update_button.setEnabled(False)
+        self.check_update_button.setText("正在检查…")
+        self._set_update_status("正在连接 GitHub 检查最新版本…", "busy")
+        task = _UpdateTask(lambda _progress, _cancel: self._checker())
+        task.succeeded.connect(self._on_check_result)
+        task.failed.connect(self._on_check_failed)
+        self._check_task = task
+        try:
+            task.start()
+        except Exception as exc:
+            self._on_check_failed(str(exc))
+
+    def _finish_check_ui(self) -> None:
+        self.check_update_button.setEnabled(True)
+        self.check_update_button.setText("重新检查")
+
+    def _on_check_result(self, result) -> None:
+        self._finish_check_ui()
+        if not isinstance(result, dict) or not result.get("ok"):
+            message = str(result.get("error") if isinstance(result, dict) else "") or "请稍后再试。"
+            self._set_update_status("检查失败：" + message, "error")
+            return
+        current = str(result.get("current") or APP_VERSION)
+        latest = str(result.get("latest") or current)
+        self.update_title_label.setText(f"布置工坊 v{APP_VERSION}")
+        if not result.get("has_update"):
+            self._available_update = None
+            self._set_update_status(f"已是最新版本 v{latest}（当前 v{current}）。", "found")
+            return
+        self._available_update = result
+        self._set_update_status(f"发现新版本 v{latest}（当前 v{current}）。", "found")
+        notes = str(result.get("notes") or "").strip()
+        if notes:
+            # 只显示纯文本：不把 Release 描述里的 HTML/Markdown 当代码执行或露出标记。
+            self.update_notes.setText(_plain_release_notes(notes))
+            self.update_notes.show()
+        self.open_release_button.show()
+        if self._can_self_update:
+            self.install_update_button.setText("下载并安装更新")
+        else:
+            self.install_update_button.setText("打开发布页下载新版")
+        self.install_update_button.setEnabled(True)
+        self.install_update_button.show()
+
+    def _on_check_failed(self, message: str) -> None:
+        self._finish_check_ui()
+        self._set_update_status("检查失败：" + (message or "请稍后再试。"), "error")
+
+    def open_release_page(self) -> bool:
+        page = str((self._available_update or {}).get("page") or U.RELEASES_PAGE_URL)
+        if not page.startswith("https://github.com/"):
+            page = U.RELEASES_PAGE_URL
+        return bool(QDesktopServices.openUrl(QUrl(page)))
+
+    def install_available_update(self) -> None:
+        if self._available_update is None or self._downloading:
+            return
+        if not self._can_self_update:
+            self.open_release_page()
+            return
+        self.start_update_install()
+
+    def start_update_install(self) -> None:
+        release = self._available_update
+        if release is None or self._downloading:
+            return
+        self._downloading = True
+        self._restarting = False
+        self.check_update_button.setEnabled(False)
+        self.open_release_button.setEnabled(False)
+        self.install_update_button.setEnabled(False)
+        self.install_update_button.setText("正在下载…")
+        self.ok_button.setEnabled(False)
+        self.update_progress.setRange(0, 0)
+        self.update_progress.setValue(0)
+        self.update_progress.show()
+        self._set_update_status("正在下载更新并校验 SHA-256…", "busy")
+        task = _UpdateTask(lambda progress, cancel: self._downloader(
+            release, self._update_data_dir, progress=progress, cancel=cancel))
+        task.progress.connect(self._on_download_progress)
+        task.succeeded.connect(self._on_download_done)
+        task.failed.connect(self._on_download_failed)
+        task.cancelled.connect(self._on_download_cancelled)
+        self._download_task = task
+        try:
+            task.start()
+        except Exception as exc:
+            self._on_download_failed(str(exc))
+
+    def _on_download_progress(self, received: int, total: int) -> None:
+        if not self._downloading:
+            return
+        if total > 0:
+            percent = max(0, min(100, int(received * 100 / total)))
+            self.update_progress.setRange(0, 100)
+            self.update_progress.setValue(percent)
+            self._set_update_status(f"正在下载更新… {percent}%", "busy")
+        else:
+            self.update_progress.setRange(0, 0)
+            self._set_update_status("正在下载更新…", "busy")
+
+    def _restore_after_download(self) -> None:
+        self._downloading = False
+        self.update_progress.hide()
+        self.check_update_button.setEnabled(True)
+        self.check_update_button.setText("重新检查")
+        self.open_release_button.setEnabled(True)
+        self.ok_button.setEnabled(True)
+        if self._available_update is not None:
+            self.install_update_button.setText("下载并安装更新")
+            self.install_update_button.setEnabled(True)
+            self.install_update_button.show()
+
+    def _on_download_failed(self, message: str) -> None:
+        self._restore_after_download()
+        self._set_update_status("下载失败：" + (message or "请稍后再试。"), "error")
+
+    def _on_download_cancelled(self) -> None:
+        self._restore_after_download()
+        self._set_update_status("已取消下载，旧版本未改动。", "muted")
+
+    def _on_download_done(self, downloaded_path) -> None:
+        if not self._downloading:
+            return
+        self._downloading = False
+        self.update_progress.setRange(0, 100)
+        self.update_progress.setValue(100)
+        self._set_update_status("下载与校验完成，正在准备安装更新…", "found")
+        # 重启前先让主窗口把未入库草稿/已关联工程落盘，避免更新吞掉未保存内容。
+        window = self.parentWidget()
+        prepare = getattr(window, "prepare_for_update", None)
+        if callable(prepare):
+            try:
+                prepared = bool(prepare())
+            except Exception:
+                prepared = False
+            if not prepared:
+                self._restore_after_download()
+                self._set_update_status("当前工程未能保存，已取消安装更新；旧版本未改动。", "error")
+                return
+        try:
+            self._installer(downloaded_path)
+        except Exception as exc:
+            self._restore_after_download()
+            self._set_update_status("无法启动更新：" + str(exc), "error")
+            return
+        self._restarting = True
+        self._set_update_status("更新已准备就绪，程序将自动重启到新版本。", "found")
+        try:
+            if window is not None and hasattr(window, "close"):
+                window.close()
+        finally:
+            self._quit_callback()
+
+    def accept(self) -> None:
+        # 下载中不关闭设置，避免后台线程完成安装时用户还不知道。取消键仍可终止下载。
+        if self._downloading:
+            return
+        super().accept()
+
+    def reject(self) -> None:
+        if self._downloading and self._download_task is not None:
+            self._download_task.cancel_event.set()
+        super().reject()
 
 
 class ShortcutsDialog(QDialog):

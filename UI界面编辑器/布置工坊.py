@@ -15,6 +15,11 @@ from app.storage import Storage, resource_path, write_error_log  # noqa: E402
 
 
 def main() -> int:
+    # 下载后的新版 EXE 用同一程序当无界面更新助手：等旧进程退出→替换旧 EXE→重新启动。
+    if len(sys.argv) > 1 and sys.argv[1] == "--apply-update":
+        from app.updater import apply_update_helper_cli
+        return apply_update_helper_cli(sys.argv)
+
     if sys.platform == "win32":
         try:
             import ctypes
@@ -33,6 +38,12 @@ def main() -> int:
     storage = None
     try:
         storage = Storage()
+        # 只清用户数据/更新里的旧下载，保留排错日志；绝不动工程/备份/导出。
+        try:
+            from app.updater import cleanup_update_files
+            cleanup_update_files(storage.data_dir, attempts=4, delay=0.25)
+        except Exception:
+            pass
         # 源码运行时资源在项目目录；打包后 resource_path 指向 PyInstaller 的 _MEIPASS。
         apply_theme(app, str(resource_path("资源", "app_icon.ico")))
         from app.main_window import MainWindow
