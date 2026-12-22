@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""GitHub Releases 检查、校验下载与单文件 EXE 自更新。
+"""GitHub Releases 检查、校验下载与 Windows 安装程序更新。
 
-只做四件事：查最新版、下载到用户数据/更新、核对 SHA-256、用新版 EXE 的
-``--apply-update`` 模式等待旧进程退出后替换旧 EXE 并重新启动。
-更新失败不会覆盖旧 EXE；源码运行只查询，不尝试替换自己。
+v1.5.3 起发布资产是 Inno Setup 安装包：校验 SHA-256 后启动安装程序。
+已安装版本静默就地升级；便携版首次更新打开安装向导，由用户手动选择安装位置。
+源码运行只查询和下载，不会替换或安装自己。
+旧版 ``--apply-update`` 自替换入口保留给 v1.5.0–v1.5.2 便携版的既有流程。
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ from .version import APP_NAME, APP_VERSION
 GITHUB_REPOSITORY = "A177-Narrow-field/buzhi-layout-studio"
 RELEASE_API_URL = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases/latest"
-ASSET_NAME = "Buzhi-Layout-Studio-Windows.exe"
+ASSET_NAME = "Buzhi-Layout-Studio-Setup.exe"
 UPDATE_DIR_NAME = "更新"
 UPDATE_LOG_NAME = "更新日志.txt"
 APPLY_UPDATE_FLAG = "--apply-update"
@@ -176,7 +177,7 @@ def download_update(
     safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", latest) or "latest"
     folder = Path(dest_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    final_path = folder / f"Buzhi-Layout-Studio-Windows-v{safe_version}.exe"
+    final_path = folder / f"Buzhi-Layout-Studio-Setup-v{safe_version}.exe"
     part_path = final_path.with_name(final_path.name + ".part")
     try:
         if part_path.exists():
@@ -298,19 +299,49 @@ def build_helper_command(source_exe, target_exe, old_pid: int) -> list[str]:
     return [source, APPLY_UPDATE_FLAG, str(int(old_pid)), target, source]
 
 
-def launch_update_helper(downloaded_path, target_exe=None, old_pid: int | None = None) -> int:
-    """启动刚下载的新版 EXE 当更新助手；旧进程退出后由它替换并重启。"""
+def is_installed_app(target_exe=None) -> bool:
+    """当前程序是否由 Inno 安装包安装（同目录有卸载数据库）。便携单文件没有。"""
+    target = Path(target_exe or sys.executable).resolve()
+    return (target.parent / "unins000.dat").is_file()
+
+
+def build_installer_command(installer_path, install_dir=None) -> list[str]:
+    """构造安装程序命令行。无 install_dir 时不加静默参数，显示向导由用户选目录。"""
+    source = str(Path(installer_path).resolve())
+    command = [source]
+    if install_dir is not None:
+        command += [
+            "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
+            "/DIR=" + str(Path(install_dir).resolve()),
+        ]
+    return command
+
+
+def launch_update_installer(downloaded_path, target_exe=None, install_dir=None) -> int:
+    """启动刚下载的 Inno 安装程序。
+
+    安装版（同目录有 unins000.dat）沿用当前程序所在目录静默就地升级，保留工程与设置。
+    便携版首次更新显示安装向导，手动选择安装位置与是否创建桌面快捷方式。
+    """
     if not can_self_update():
-        raise UpdateError("当前是源码运行，不能自动替换程序；请下载新版 EXE。")
+        raise UpdateError("当前是源码运行，不能自动安装更新；请下载新版安装包。")
     source = Path(downloaded_path).resolve()
     target = Path(target_exe or sys.executable).resolve()
     if not source.is_file():
-        raise UpdateError("下载的新版本 EXE 不见了，请重新下载。")
+        raise UpdateError("下载的新版安装程序不见了，请重新下载。")
     if source == target:
-        raise UpdateError("更新文件与当前程序是同一个文件，无法替换。")
-    pid = int(os.getpid() if old_pid is None else old_pid)
-    process = _spawn_detached(build_helper_command(source, target, pid), str(source.parent))
+        raise UpdateError("更新安装程序与当前程序是同一个文件，无法更新。")
+    installed = is_installed_app(target)
+    if installed and install_dir is None:
+        install_dir = target.parent
+    command = build_installer_command(source, install_dir if installed else None)
+    process = _spawn_detached(command, str(source.parent))
     return int(process.pid)
+
+
+def launch_update_helper(downloaded_path, target_exe=None, old_pid: int | None = None) -> int:
+    """兼容旧调用名；现在更新资产是安装程序，不再把安装包替换成应用自己。"""
+    return launch_update_installer(downloaded_path)
 
 
 def _wait_for_pid_exit(pid: int, timeout: float = 30.0) -> bool:

@@ -1,0 +1,79 @@
+﻿; 布置工坊 —— Windows 安装程序（Inno Setup 6）
+; 不要直接双击编译：由 工具\打包安装包.py 读取版本号并传入 AppVersion。
+;
+; 首次安装显示向导：可手动改安装目录、可勾选创建桌面快捷方式。
+; 安装版下次在软件内更新时传入 /DIR=当前目录，使用 /SILENT 原地升级。
+; 程序文件在 {app}；首次启动时应用在同目录创建 用户数据\（工程、备份、导出、设置）。
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef AppVersion4
+  #define AppVersion4 "0.0.0.0"
+#endif
+
+[Setup]
+; 升级必须沿用同一个 AppId，不能随版本改变。
+AppId={{188F2896-3A2C-4333-B627-DF24F18D3348}
+AppName=布置工坊
+AppVersion={#AppVersion}
+AppVerName=布置工坊 {#AppVersion}
+AppPublisher=A177-Narrow-field
+AppPublisherURL=https://github.com/A177-Narrow-field/buzhi-layout-studio
+AppSupportURL=https://github.com/A177-Narrow-field/buzhi-layout-studio/issues
+AppUpdatesURL=https://github.com/A177-Narrow-field/buzhi-layout-studio/releases
+
+VersionInfoVersion={#AppVersion4}
+VersionInfoProductName=布置工坊
+VersionInfoProductVersion={#AppVersion4}
+VersionInfoDescription=布置工坊 {#AppVersion} 安装程序
+VersionInfoCompany=A177-Narrow-field
+
+; 安装给当前用户，无需管理员权限。默认 D 盘或其他盘可在向导的安装位置页手动选择。
+PrivilegesRequired=lowest
+DisableDirPage=no
+UsePreviousAppDir=no
+DefaultDirName={sd}\布置工坊
+DefaultGroupName=布置工坊
+DisableProgramGroupPage=yes
+AllowNoIcons=yes
+
+ArchitecturesAllowed=x64compatible
+MinVersion=10.0
+
+OutputDir=..\发布
+OutputBaseFilename=Buzhi-Layout-Studio-Setup
+SetupIconFile=..\资源\app_icon.ico
+UninstallDisplayIcon={app}\布置工坊.exe
+UninstallDisplayName=布置工坊 {#AppVersion}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+; 就地升级时由安装程序负责关掉仍在退出的旧窗口，避免程序 EXE 被占用。
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "cn"; MessagesFile: "ChineseSimplified.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："; Flags: checkedonce
+
+[Files]
+Source: "..\发布\布置工坊.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\资源\app_icon.ico"; DestDir: "{app}"; DestName: "布置工坊.ico"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; DestName: "使用说明.md"; Flags: ignoreversion
+Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\布置工坊"; Filename: "{app}\布置工坊.exe"; IconFilename: "{app}\布置工坊.ico"; IconIndex: 0
+Name: "{group}\卸载 布置工坊"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\布置工坊"; Filename: "{app}\布置工坊.exe"; IconFilename: "{app}\布置工坊.ico"; IconIndex: 0; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\布置工坊.exe"; Description: "立即运行 布置工坊"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; 只清安装器带来的运行时残留；用户自己的 工程 / 备份 / 导出 / 设置 留在 {app}\用户数据，不随卸载删除。
+Type: dirifempty; Name: "{app}"

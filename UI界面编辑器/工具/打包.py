@@ -4,8 +4,9 @@
 用法（在工程目录下）：
     python 工具/打包.py
 
-输出：发布/布置工坊.exe。一个 EXE 即可直接运行；GitHub Release 附件使用稳定英文名
-``Buzhi-Layout-Studio-Windows.exe``，供设置里的「检查版本更新」直接下载替换。
+输出：发布/布置工坊.exe，作为 Inno 安装包内的程序载荷，也可单独便携运行。
+随后运行 ``python 工具/打包安装包.py`` 生成 GitHub 发布的安装程序
+``发布/Buzhi-Layout-Studio-Setup.exe``；或加 ``--全部`` 一步完成两者。
 只依赖 PySide6 的 Core / Gui / Widgets / Svg；已排除 WebEngine / Quick / QML / 测试库等。
 Qt 临时解包目录由 PyInstaller 退出时自动清理，用户工程在 EXE 旁的 用户数据/。
 """
@@ -59,7 +60,7 @@ def main() -> int:
     out = ROOT / "发布" / "布置工坊.exe"
     print(f"完成：{out}")
     print(f"单文件 EXE，约 {out.stat().st_size / 1024 / 1024:.1f} MB；用时 {time.time() - started:.0f} 秒。")
-    print("提示：直接运行该 EXE；用户数据在 EXE 旁的 用户数据/。发布到 GitHub 时附件名用 Buzhi-Layout-Studio-Windows.exe。")
+    print("提示：这是安装包内的程序载荷，也可直接运行；用户数据在 EXE 旁的 用户数据/。再运行 工具/打包安装包.py 编译 Windows 安装程序。")
     return 0
 
 

@@ -701,7 +701,7 @@ class SettingsDialog(QDialog):
         # ---------- 版本更新（点击检查时才联网；源码运行只打开发布页） ----------
         self._checker = checker or (lambda: U.check_for_updates(APP_VERSION))
         self._downloader = downloader or U.download_update
-        self._installer = installer or U.launch_update_helper
+        self._installer = installer or U.launch_update_installer
         self._can_self_update = U.can_self_update() if can_self_update is None else bool(can_self_update)
         self._quit_callback = quit_callback or (lambda: QApplication.instance().quit() if QApplication.instance() else None)
         if data_dir is None:
@@ -729,7 +729,7 @@ class SettingsDialog(QDialog):
         update_texts.setSpacing(3)
         self.update_title_label = QLabel(f"布置工坊 v{APP_VERSION}", update_card)
         self.update_title_label.setObjectName("settingsRowTitle")
-        update_desc = QLabel("检查 GitHub Releases 上的最新版本。点「下载并安装更新」后手动选择保存位置，更新包会留在所选文件夹。", update_card)
+        update_desc = QLabel("检查 GitHub Releases 上的最新版本。点下载后手动选择保存位置，安装程序会留在那里；安装时可选择程序与用户数据的文件夹。", update_card)
         update_desc.setObjectName("settingsRowDesc")
         update_desc.setWordWrap(True)
         update_texts.addWidget(self.update_title_label)
@@ -999,7 +999,7 @@ class SettingsDialog(QDialog):
             self._set_update_status("无法启动更新：" + str(exc), "error")
             return
         self._restarting = True
-        self._set_update_status("更新已准备就绪，程序将自动重启到新版本。", "found")
+        self._set_update_status("更新安装程序已启动，当前窗口将关闭。", "found")
         try:
             if window is not None and hasattr(window, "close"):
                 window.close()

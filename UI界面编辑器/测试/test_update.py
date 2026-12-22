@@ -22,7 +22,7 @@ from app.storage import Storage
 from app.version import APP_VERSION
 
 
-GOOD_URL = "https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/download/v1.6.0/Buzhi-Layout-Studio-Windows.exe"
+GOOD_URL = "https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/download/v1.6.0/Buzhi-Layout-Studio-Setup.exe"
 
 
 def release_payload(tag="v1.6.0", asset_name=U.ASSET_NAME, payload=b"fake-update-exe" * 25000):
@@ -110,7 +110,7 @@ class UpdaterCoreTests(unittest.TestCase):
 
         path = U.download_update(release, self.tmp / "更新", progress=lambda a, b: seen.append((a, b)), opener=opener)
         self.assertEqual(path.read_bytes(), data)
-        self.assertEqual(path.name, "Buzhi-Layout-Studio-Windows-v1.6.0.exe")
+        self.assertEqual(path.name, "Buzhi-Layout-Studio-Setup-v1.6.0.exe")
         self.assertEqual(seen[-1], (len(data), len(data)))
         self.assertFalse(path.with_name(path.name + ".part").exists())
         self.assertEqual(requests[0].full_url, GOOD_URL)
@@ -193,6 +193,32 @@ class UpdaterCoreTests(unittest.TestCase):
     def test_launch_helper_refuses_source_mode_instead_of_replacing_python(self):
         with self.assertRaisesRegex(U.UpdateError, "源码运行"):
             U.launch_update_helper(self.tmp / "new.exe", self.tmp / "old.exe", 1)
+
+    def test_installer_launch_is_interactive_for_portable_and_silent_in_place_for_installed(self):
+        installer = self.tmp / "下载 目录" / "Buzhi-Layout-Studio-Setup.exe"
+        installer.parent.mkdir()
+        installer.write_bytes(b"INNO-SETUP")
+        program = self.tmp / "已安装 目录" / "布置工坊.exe"
+        program.parent.mkdir()
+        program.write_bytes(b"APP")
+        with mock.patch.object(U, "can_self_update", return_value=True), \
+                mock.patch.object(U, "_spawn_detached") as spawn:
+            # 便携版首次更新：只启动安装程序，不带静默参数，让向导显示目录页和桌面快捷方式选项。
+            U.launch_update_installer(installer, target_exe=program)
+            spawn.assert_called_once_with([str(installer.resolve())], str(installer.parent.resolve()))
+            spawn.reset_mock()
+            # Inno 安装出来的程序：同目录有 unins000.dat，静默覆盖回当前安装目录。
+            (program.parent / "unins000.dat").write_bytes(b"Inno uninstall database")
+            U.launch_update_installer(installer, target_exe=program)
+            args, cwd = spawn.call_args.args
+            self.assertEqual(args, [str(installer.resolve()), "/SILENT", "/NORESTART",
+                                    "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
+                                    "/DIR=" + str(program.parent.resolve())])
+            self.assertEqual(cwd, str(installer.parent.resolve()))
+        self.assertEqual(U.build_installer_command(installer), [str(installer.resolve())])
+        explicit = U.build_installer_command(installer, self.tmp / "手动选择的文件夹")
+        self.assertIn("/DIR=" + str((self.tmp / "手动选择的文件夹").resolve()), explicit)
+        self.assertIn("/SILENT", explicit)
 
 
 class UpdateDialogTests(unittest.TestCase):
@@ -348,7 +374,7 @@ class UpdateDialogTests(unittest.TestCase):
         self.assertEqual(calls[0], custom.resolve())
         self.assertEqual(calls[1], ("installed", b"verified-new-exe", True))
         self.assertEqual(quit_calls, [1])
-        self.assertIn("自动重启", dialog.update_status.text())
+        self.assertIn("更新安装程序已启动", dialog.update_status.text())
         self.assertFalse(dialog._downloading)
 
     def test_download_failure_restores_buttons_and_keeps_old_app_running(self):
