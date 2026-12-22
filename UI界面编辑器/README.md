@@ -4,7 +4,13 @@
 
 > **不是网页，不是 Electron，不是 WebView。** 没有浏览器控件、没有本地服务器；编辑全程离线，只有点击软件总设置里的「检查版本更新」/下载更新时才访问 GitHub。启动后的全部界面都由 Qt 原生窗口绘制。本软件是**布局设计 / 示范 / 参考工具**，按钮的 `action`、`tooltip` 只是设计标注，不会真的启动游戏，也不会自动改 Minecraft 模组代码。
 
-### v1.5.0 更新（本次）
+### v1.5.1 更新（本次）
+
+- **版本更新可自选下载地址**：软件总设置 →「版本更新」卡片新增「选择下载地址…」按钮和当前路径显示，点击打开 Windows 原生文件夹选择框，可放到 D 盘、桌面或任意可写文件夹。选择会随其他总设置写入 `用户数据/设置.json`，下次启动继续使用；已保存路径失效时仍可重新选择，网络/写入错误会直接显示在状态行。
+- **默认目录与自选目录的保存规则**：不选时仍下载到 `用户数据/更新` 并在更新成功后自动清理；选到其他文件夹后，下载并校验完成的更新 EXE 会保留在该目录，方便备份或手动安装。下载过程中地址按钮暂时禁用，失败/取消后恢复，旧 EXE 不动。
+- 从 v1.5.0 起可直接在设置里检查到本版并自动更新；更老的版本请先下载 v1.5.1 单文件 EXE。
+
+### v1.5.0 更新（上一版）
 
 - **GitHub 直接下载单文件 EXE**：发布资产改为 `Buzhi-Layout-Studio-Windows.exe`，不再需要下载 ZIP、解压或整个文件夹拷贝；一个 EXE 双击运行，首次运行的用户数据仍保存在 EXE 同级 `用户数据/`。
 - **软件总设置新增「检查版本更新」**：点一下才联网查询 GitHub 最新 Release；显示当前/最新版本、更新说明和下载进度。发现新版可「下载并安装更新」，下载必须通过 Release 的 SHA-256 校验，随后由新版 EXE 等待旧进程退出、替换旧文件并自动重启。
@@ -75,7 +81,7 @@
 
 ## 1. 直接使用（推荐）
 
-分发/拷贝最简单的是点 **[GitHub Releases 直接下载 Windows 单文件 EXE](https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/latest/download/Buzhi-Layout-Studio-Windows.exe)**（47,734,248 bytes，约 45.5 MB；SHA-256 `142f04ac7a2c378c789e1f24e84f2b92787fac8e07e2de0787b0cb935c160718`）：下载后双击这个 EXE 即用，不需要解压或安装 Python、PySide6。编辑全程离线，只有点击软件总设置里的「检查版本更新」并下载时才访问 GitHub。源码仓库不提交 `发布/` 构建产物，二进制通过 Releases 分发。
+分发/拷贝最简单的是点 **[GitHub Releases 直接下载 Windows 单文件 EXE](https://github.com/A177-Narrow-field/buzhi-layout-studio/releases/latest/download/Buzhi-Layout-Studio-Windows.exe)**（47,739,453 bytes，约 45.5 MB；SHA-256 `4a60e9861e897ddc6a887619d6bc616e3a342873d00340f8f5bb4c65025fe4c6`）：下载后双击这个 EXE 即用，不需要解压或安装 Python、PySide6。编辑全程离线，只有点击软件总设置里的「检查版本更新」并下载时才访问 GitHub。源码仓库不提交 `发布/` 构建产物，二进制通过 Releases 分发。
 
 - 发布的是单个 `发布/布置工坊.exe`；GitHub Release 附件使用稳定文件名 `Buzhi-Layout-Studio-Windows.exe`。它内含运行库与示例，不再需要旁边的文件夹。更新只替换这个 EXE；应用自己的下载缓存保存在 `用户数据/更新/`，完成后自动清理，不占用系统 Temp 存放下载包。
 - 数据保存在 exe 同级的 `用户数据/`（工程、备份、模板、导出、启动日志）。如果那个目录不可写，会自动改用 `%APPDATA%/布置工坊/`。

@@ -809,7 +809,9 @@ class MainWindow(QMainWindow):
 
     def _store_settings(self, dialog: SettingsDialog) -> None:
         try:
-            self.settings = self.storage.save_settings(dialog.values())
+            values = dict(dialog.values())
+            values.setdefault("update_download_dir", self.settings.get("update_download_dir", ""))
+            self.settings = self.storage.save_settings(values)
         except OSError as exc:
             QMessageBox.warning(self, "设置保存失败", f"无法保存软件总设置：\n{exc}")
             return

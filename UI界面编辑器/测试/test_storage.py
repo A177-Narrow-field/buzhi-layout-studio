@@ -155,19 +155,26 @@ class DraftTemplateTests(unittest.TestCase):
         self.assertEqual(self.s.add_template("   ", nodes)["name"], "未命名组合")
 
     def test_global_settings_defaults_roundtrip_and_corrupt_fallback(self):
-        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""})
         self.assertFalse(self.s.settings_path.exists())  # 只读默认不创建文件，不改用户目录
         saved = self.s.save_settings({"show_grid": False, "snap": "不对", "autosave": False, "无关字段": 123})
-        expected = {"show_grid": False, "snap": True, "autosave": False}
+        expected = {"show_grid": False, "snap": True, "autosave": False, "update_download_dir": ""}
         self.assertEqual(saved, expected)
         self.assertEqual(self.s.load_settings(), expected)
         self.assertEqual(json.loads(self.s.settings_path.read_text(encoding="utf-8")), expected)
         # 设置属于软件数据目录，不是某个工程/草稿；损坏也只回默认并记录，不打断启动。
         self.s.settings_path.write_text("{broken", encoding="utf-8")
-        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""})
         self.assertTrue(self.s.log_path.exists())
         self.s.settings_path.write_text(json.dumps([True, False]), encoding="utf-8")
-        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""})
+        # v1.5.1：更新下载目录必须是绝对路径；坏值/相对路径只回空（默认目录），不阻断设置读取。
+        custom = str(Path(self._tmp.name) / "我的更新下载")
+        saved_dir = self.s.save_settings({"show_grid": True, "snap": True, "autosave": True, "update_download_dir": custom})
+        self.assertEqual(saved_dir["update_download_dir"], custom)
+        self.assertEqual(self.s.load_settings()["update_download_dir"], custom)
+        for bad in ("相对路径/下载", 123, "x" * 3000, "C:/ok\x00bad"):
+            self.assertEqual(self.s.save_settings({"update_download_dir": bad})["update_download_dir"], "")
 
     def test_corrupt_templates_do_not_break_library(self):
         self.s.templates_path.write_text("broken", encoding="utf-8")
