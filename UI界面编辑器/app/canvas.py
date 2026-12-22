@@ -9,8 +9,8 @@ import copy
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QColor, QCursor, QFontMetricsF, QKeySequence, QLinearGradient, QPainter, QPainterPath,
-                           QPen, QPixmap, QPolygonF, QRegion, QShortcut)
+from PySide6.QtGui import (QAction, QColor, QCursor, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap, QPolygonF, QRegion, QShortcut)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import catalog as C
@@ -366,54 +366,7 @@ class CanvasView(QWidget):
         if not self.store.doc["nodes"] and not self.store.doc["screen"]["background"].get("image"):
             self._paint_empty_hint(painter, canvas_rect)
 
-        self._paint_canvas_ratio(painter, canvas_rect)
         painter.end()
-
-    @staticmethod
-    def _aspect_ratio_text(screen: dict) -> str:
-        width = max(1, int(screen["width"]))
-        height = max(1, int(screen["height"]))
-        divisor = math.gcd(width, height)
-        return f"{width // divisor}:{height // divisor}"
-
-    def _ratio_badge(self, canvas_rect: QRectF) -> tuple[QRectF, str]:
-        visible = QRectF(self.rect()).intersected(canvas_rect)
-        if visible.width() < 64 or visible.height() < 42:
-            return QRectF(), ""
-        screen = self.store.doc["screen"]
-        width, height = int(screen["width"]), int(screen["height"])
-        ratio = self._aspect_ratio_text(screen)
-        font = make_font(12, "sans", 700)
-        metrics = QFontMetricsF(font)
-        margin = 14.0
-        badge_height = 30.0
-        text = f"画布比例  {ratio}  ·  {width} × {height} px"
-        badge = QRectF(visible.left() + margin, visible.top() + margin,
-                       metrics.horizontalAdvance(text) + 24.0, badge_height)
-        safe = visible.adjusted(8, 8, -8, -8)
-        if not safe.contains(badge):
-            text = ratio
-            badge = QRectF(visible.left() + margin, visible.top() + margin,
-                           metrics.horizontalAdvance(text) + 24.0, badge_height)
-            if not safe.contains(badge):
-                return QRectF(), ""
-        return badge, text
-
-    def _paint_canvas_ratio(self, painter: QPainter, canvas_rect: QRectF) -> None:
-        if self.preview:
-            return
-        badge, text = self._ratio_badge(canvas_rect)
-        if badge.isEmpty():
-            return
-        painter.save()
-        painter.setPen(QPen(QColor(113, 220, 191, 150), 1.0))
-        painter.setBrush(QColor(8, 20, 27, 232))
-        painter.drawRoundedRect(badge, 9.0, 9.0)
-        painter.setFont(make_font(12, "sans", 700))
-        painter.setPen(QColor("#d8fff3"))
-        painter.drawText(badge.adjusted(12.0, 0.0, -12.0, 0.0),
-                         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
-        painter.restore()
 
     def _paint_selection(self, painter: QPainter, canvas_rect: QRectF) -> None:
         if self.preview:
@@ -575,10 +528,18 @@ class CanvasView(QWidget):
             return None
         centers = self._handle_centers(node)
         for direction in ("nw", "ne", "se", "sw"):
-            center = centers[direction]
-            if abs(pos.x() - center.x()) <= 4.5 and abs(pos.y() - center.y()) <= 4.5:
+            corner = centers[direction]
+            vx, vy = pos.x() - corner.x(), pos.y() - corner.y()
+            if abs(vx) <= 4.5 and abs(vy) <= 4.5:
                 continue
-            if math.hypot(pos.x() - center.x(), pos.y() - center.y()) <= 22.0:
+            out_x, out_y = corner.x() - cx, corner.y() - cy
+            reach = math.hypot(out_x, out_y)
+            if reach <= 0:
+                continue
+            out_x, out_y = out_x / reach, out_y / reach
+            along = vx * out_x + vy * out_y
+            across = abs(vx * out_y - vy * out_x)
+            if 4.0 <= along <= 22.0 and across <= 4.0:
                 return direction
         return None
 

@@ -2,6 +2,8 @@
 """左侧三个原生面板：模块库、我的模板、图层。"""
 from __future__ import annotations
 
+from functools import lru_cache
+
 from PySide6.QtCore import QByteArray, QMimeData, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QDrag, QPixmap
 from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
@@ -77,21 +79,24 @@ class _TemplateCard(_DragSourceMixin, QFrame):
     pass
 
 
-def _icon_label(icon_name: str, color: str, size: int = 20) -> QLabel:
+@lru_cache(maxsize=64)
+def module_preview_pixmap(item_id: str, width: int = 74, height: int = 42) -> QPixmap:
+    try:
+        nodes = MOD.build_item(item_id)
+    except KeyError:
+        return QPixmap()
+    return DocumentRenderer.render_nodes_preview(nodes, width, height)
+
+
+def _module_preview_label(item: dict, width: int, height: int) -> QLabel:
     label = QLabel()
-    label.setPixmap(icons.icon(icon_name, color, size).pixmap(size + 2, size + 2))
+    label.setObjectName("libModulePreview")
+    label.setAccessibleName(f'{item["label"]} · 实际样式参考图')
+    label.setToolTip(f'{item["label"]} 的默认外观缩略图；点击后使用当前默认设置插入')
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setFixedSize(size + 12, size + 12)
-    label.setObjectName("libIconBox")
-    return label
-
-
-def _swatch_label(c1: str, c2: str) -> QLabel:
-    label = QLabel()
-    label.setFixedSize(32, 32)
-    label.setStyleSheet(
-        f"background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {c1}, stop:1 {c2}); "
-        "border: 1px solid rgba(255,255,255,0.16); border-radius: 8px;")
+    label.setFixedSize(width + 2, height + 2)
+    label.setProperty("moduleId", item["id"])
+    label.setPixmap(module_preview_pixmap(item["id"], width, height))
     return label
 
 
@@ -110,7 +115,7 @@ class LibraryPanel(QWidget):
         search_layout.setContentsMargins(13, 11, 13, 7)
         self.search = QLineEdit(search_wrap)
         self.search.setPlaceholderText("搜索模块… 点击或拖到画布")
-        self.search.setToolTip("点击卡片：添加到画布中央。按住卡片拖到画布：放到鼠标所在位置。")
+        self.search.setToolTip("点击卡片：添加到当前屏幕中央。按住卡片拖到画布：放到鼠标所在位置。")
         self.search.setClearButtonEnabled(True)
         self.search.addAction(icons.icon("search", "#738b94", 16), QLineEdit.ActionPosition.LeadingPosition)
         self.search.textChanged.connect(self._schedule_rebuild)
@@ -173,7 +178,7 @@ class LibraryPanel(QWidget):
     def _make_item_menu(self, item_id: str) -> QMenu:
         item = MOD.LIBRARY_ITEMS_BY_ID.get(item_id, {"label": item_id})
         menu = QMenu(self)
-        add = QAction(f'添加「{item["label"]}」到画布中央', menu)
+        add = QAction(f'添加「{item["label"]}」到屏幕中央（保持当前视野）', menu)
         add.triggered.connect(lambda checked=False, iid=item_id: self.itemRequested.emit(iid))
         menu.addAction(add)
         menu.addSeparator()
@@ -216,7 +221,7 @@ class LibraryPanel(QWidget):
             subtitle = QLabel(group["subtitle"], self.content)
             subtitle.setObjectName("hintText")
             self.content_layout.addWidget(subtitle)
-            if group["title"] == "组合模块":
+            if group["title"] == "组合模块" or group["title"].startswith("Minecraft"):
                 for item in items:
                     self.content_layout.addWidget(self._wide_card(item))
             else:
@@ -249,30 +254,23 @@ class LibraryPanel(QWidget):
         self.content_layout.addStretch(1)
 
     def _tile(self, item: dict) -> QPushButton:
-        kind = item["kind"]
         button = _LibraryButton(self.content)
         button._configure_drag(LIBRARY_MIME, item["id"])
         button.setObjectName("libCard")
         button.setCursor(Qt.CursorShape.OpenHandCursor)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        button.setToolTip(f'{item["label"]} · {item["subtitle"]}\n点击：添加到画布中央；按住拖到画布：放到鼠标所在位置。')
+        button.setToolTip(f'{item["label"]} · {item["subtitle"]}\n上方是实际样式参考图。点击：添加到当前屏幕中央；按住拖到画布：放到鼠标所在位置。')
+        button.setFixedHeight(80)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        layout = QHBoxLayout(button)
-        layout.setContentsMargins(8, 6, 6, 6)
-        layout.setSpacing(7)
-        if kind == "style":
-            c1, c2 = MOD.STYLE_SWATCHES.get(item["id"], ("#2b3a4d", "#182435"))
-            layout.addWidget(_swatch_label(c1, c2))
-        else:
-            meta = {"base_panel": ("panel", "#77e3bd"), "base_button": ("button", "#f1c77a"),
-                    "base_label": ("text", "#9db8ff"), "base_slot": ("slot", "#ffb477"),
-                    "base_image": ("image", "#c5a8ff"), "base_progress": ("progress", "#76d8ff"),
-                    "base_shape": ("shape", "#ff8fa4")}.get(item["id"], ("layers", "#77e3bd"))
-            layout.addWidget(_icon_label(meta[0], meta[1], 20))
+        layout = QVBoxLayout(button)
+        layout.setContentsMargins(7, 6, 7, 6)
+        layout.setSpacing(4)
+        layout.addWidget(_module_preview_label(item, 74, 38), 0, Qt.AlignmentFlag.AlignHCenter)
         title = QLabel(item["label"], button)
         title.setObjectName("libTitle")
         title.setToolTip(item["label"])
-        layout.addWidget(title, 1)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(title)
         button.clicked.connect(lambda checked=False, item_id=item["id"]: self.itemRequested.emit(item_id))
         button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         button.customContextMenuRequested.connect(
@@ -285,12 +283,13 @@ class LibraryPanel(QWidget):
         button.setObjectName("libWideCard")
         button.setCursor(Qt.CursorShape.OpenHandCursor)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        button.setToolTip(f'{item["label"]} · {item["subtitle"]}\n点击：添加到画布中央；按住拖到画布：放到鼠标所在位置。')
+        button.setToolTip(f'{item["label"]} · {item["subtitle"]}\n左侧是实际样式参考图。点击：添加到当前屏幕中央；按住拖到画布：放到鼠标所在位置。')
+        button.setFixedHeight(72)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(button)
-        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setContentsMargins(10, 7, 8, 7)
         layout.setSpacing(9)
-        layout.addWidget(_icon_label(item.get("icon", "layers"), "#81d9c2", 22))
+        layout.addWidget(_module_preview_label(item, 80, 46))
         texts = QVBoxLayout()
         texts.setContentsMargins(0, 0, 0, 0)
         texts.setSpacing(1)
@@ -314,6 +313,7 @@ class LibraryPanel(QWidget):
 
 class TemplatesPanel(QWidget):
     templateRequested = Signal(str)
+    templateRenameRequested = Signal(str)
     templateDeleteRequested = Signal(str)
     saveTemplateRequested = Signal()
 
@@ -327,8 +327,15 @@ class TemplatesPanel(QWidget):
 
         head = QWidget(self)
         head_layout = QVBoxLayout(head)
-        head_layout.setContentsMargins(13, 12, 13, 6)
+        head_layout.setContentsMargins(13, 10, 13, 6)
         head_layout.setSpacing(6)
+        self.search = QLineEdit(head)
+        self.search.setPlaceholderText("搜索模板… 名称或里面的模块")
+        self.search.setToolTip("按模板名称，或模板里包含的模块名称 / 类型 / 文案查找；清空搜索即显示全部。")
+        self.search.setClearButtonEnabled(True)
+        self.search.addAction(icons.icon("search", "#738b94", 16), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.textChanged.connect(self._schedule_rebuild)
+        head_layout.addWidget(self.search)
         self.save_button = QPushButton("＋ 把选中项存为模板", head)
         self.save_button.setObjectName("tinyAccentButton")
         self.save_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -338,7 +345,7 @@ class TemplatesPanel(QWidget):
         self.save_button.setToolTip("在画布上选中一个或多个模块后，可存成复用组合")
         self.save_button.clicked.connect(self.saveTemplateRequested.emit)
         head_layout.addWidget(self.save_button)
-        tip = QLabel("把常用按钮组、状态卡、物品栏收起来。点「插入」放画布中央，或按住卡片拖到画布上的位置。", head)
+        tip = QLabel("点「插入」放到当前屏幕中央，或拖到指定位置；底部铅笔可重命名，顶部可搜索。", head)
         tip.setObjectName("hintText")
         tip.setWordWrap(True)
         head_layout.addWidget(tip)
@@ -355,7 +362,25 @@ class TemplatesPanel(QWidget):
         self.content_layout.setSpacing(10)
         self.scroll.setWidget(self.content)
         outer.addWidget(self.scroll, 1)
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(90)
+        self._search_timer.timeout.connect(self._rebuild)
         self._rebuild()
+
+    def _schedule_rebuild(self, *_):
+        self._search_timer.start()
+
+    @staticmethod
+    def _matches(template: dict, query: str) -> bool:
+        if not query:
+            return True
+        parts = [str(template.get("name", ""))]
+        for node in template.get("nodes", []):
+            props = node.get("props", {})
+            parts += [str(node.get("name", "")), str(node.get("type", "")), str(props.get("title", "")),
+                      str(props.get("label", "")), str(props.get("text", ""))]
+        return query in " ".join(parts).lower()
 
     def set_templates(self, templates: list[dict]) -> None:
         self.templates = list(templates)
@@ -368,6 +393,8 @@ class TemplatesPanel(QWidget):
 
     def _rebuild(self) -> None:
         clear_layout(self.content_layout)
+        query = self.search.text().strip().lower()
+        visible = [template for template in self.templates if self._matches(template, query)]
         if not self.templates:
             empty = QWidget(self.content)
             layout = QVBoxLayout(empty)
@@ -391,8 +418,15 @@ class TemplatesPanel(QWidget):
             tip_card.setWordWrap(True)
             layout.addWidget(tip_card)
             self.content_layout.addWidget(empty)
+        elif not visible:
+            empty = QLabel("没有找到匹配的模板\n换一个关键词，或清空搜索框试试。", self.content)
+            empty.setObjectName("templateNoMatch")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setWordWrap(True)
+            empty.setStyleSheet("color:#728991; font-size:13px; padding:44px 8px;")
+            self.content_layout.addWidget(empty)
         else:
-            for template in self.templates:
+            for template in visible:
                 self.content_layout.addWidget(self._template_card(template))
         self.content_layout.addStretch(1)
 
@@ -400,7 +434,7 @@ class TemplatesPanel(QWidget):
         card = _TemplateCard(self.content)
         card._configure_drag(TEMPLATE_MIME, template["id"])
         card.setObjectName("tplCard")
-        card.setToolTip("点「插入」放画布中央；也可以按住卡片拖到画布上的位置。")
+        card.setToolTip("点「插入」放到当前可见屏幕中央；也可以按住卡片拖到画布任意位置；底部铅笔按钮可重命名。")
         layout = QVBoxLayout(card)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(7)
@@ -412,7 +446,7 @@ class TemplatesPanel(QWidget):
         preview.setPixmap(pixmap)
         layout.addWidget(preview)
         bottom = QHBoxLayout()
-        bottom.setSpacing(5)
+        bottom.setSpacing(4)
         texts = QVBoxLayout()
         texts.setSpacing(0)
         name_label = QLabel(template.get("name", "未命名组合"), card)
@@ -427,10 +461,17 @@ class TemplatesPanel(QWidget):
         insert.setObjectName("tinyAccentButton")
         insert.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         insert.setCursor(Qt.CursorShape.PointingHandCursor)
-        insert.setToolTip("放到当前画布中央；每个零件都可继续修改")
+        insert.setToolTip("放到当前可见屏幕中央；每个零件都可继续修改")
+        insert.setAccessibleName(f'插入模板「{template.get("name", "未命名组合")}」')
         insert.clicked.connect(lambda checked=False, tid=template["id"]: self.templateRequested.emit(tid))
         bottom.addWidget(insert)
+        rename = icon_button("edit", "重命名这个模板", "#8eb9b0", 16)
+        rename.setAccessibleName(f'重命名模板「{template.get("name", "未命名组合")}」')
+        rename.setFixedSize(26, 26)
+        rename.clicked.connect(lambda checked=False, tid=template["id"]: self.templateRenameRequested.emit(tid))
+        bottom.addWidget(rename)
         delete = icon_button("trash", "删除这个模板", "#b98d96", 16)
+        delete.setAccessibleName(f'删除模板「{template.get("name", "未命名组合")}」')
         delete.setFixedSize(26, 26)
         delete.clicked.connect(lambda checked=False, tid=template["id"]: self.templateDeleteRequested.emit(tid))
         bottom.addWidget(delete)

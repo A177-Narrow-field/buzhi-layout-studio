@@ -401,8 +401,24 @@ class ScreenDialog(QDialog):
         scroll.setWidget(content)
         outer.addWidget(scroll, 1)
 
+    @staticmethod
+    def _ratio_glyph_size(width: int, height: int) -> tuple[int, int]:
+        max_width, max_height = 96.0, 60.0
+        scale = min(max_width / max(1, int(width)), max_height / max(1, int(height)))
+        return max(30, int(round(int(width) * scale))), max(24, int(round(int(height) * scale)))
+
+    def _ratio_glyph(self, preset: dict, parent: QWidget) -> QLabel:
+        glyph = QLabel(preset["ratio"], parent)
+        glyph.setObjectName("presetRatioGlyph")
+        glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        glyph.setToolTip(f'{preset["ratio"]} · {preset["width"]}×{preset["height"]}')
+        glyph.setAccessibleName(f'比例示意框 {preset["ratio"]}')
+        glyph.setFixedSize(*self._ratio_glyph_size(preset["width"], preset["height"]))
+        return glyph
+
     def _preset_button(self, preset: dict, parent: QWidget) -> QPushButton:
         button = QPushButton(parent)
+        button.setProperty("presetRatio", preset["ratio"])
         button.setObjectName("presetCard")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -410,12 +426,9 @@ class ScreenDialog(QDialog):
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         button.setToolTip(f'{preset["ratio"]} · {preset["width"]}×{preset["height"]} · {preset["desc"]}')
         layout = QHBoxLayout(button)
-        layout.setContentsMargins(14, 9, 12, 9)
+        layout.setContentsMargins(14, 8, 12, 8)
         layout.setSpacing(11)
-        ratio = QLabel(preset["ratio"], button)
-        ratio.setObjectName("presetRatio")
-        ratio.setFixedWidth(74)
-        layout.addWidget(ratio)
+        layout.addWidget(self._ratio_glyph(preset, button), 0, Qt.AlignmentFlag.AlignVCenter)
         texts = QVBoxLayout()
         texts.setSpacing(2)
         title = QLabel(preset["label"], button)
@@ -805,7 +818,7 @@ class SettingsDialog(QDialog):
         self.uninstall_button = QPushButton("卸载布置工坊", self)
         self.uninstall_button.setObjectName("dangerButton")
         self.uninstall_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.uninstall_button.setToolTip("卸载已安装的布置工坊：关闭软件、移除程序与快捷方式；工程、设置和导出保留在用户数据文件夹。")
+        self.uninstall_button.setToolTip("彻底卸载已安装的布置工坊：关闭软件并移除程序、快捷方式，连同用户数据文件夹里的工程、模板、备份、导出和设置一并永久删除，不保留残留。")
         self.uninstall_button.clicked.connect(self.uninstall_software)
         self.uninstall_button.setVisible(self._uninstaller_path is not None and Path(self._uninstaller_path).is_file())
         footer.addWidget(self.uninstall_button)
@@ -1024,17 +1037,17 @@ class SettingsDialog(QDialog):
             box.setIcon(QMessageBox.Icon.Warning)
             box.setWindowTitle("卸载布置工坊")
             box.setText(
-                "确定要卸载布置工坊吗？\n\n"
-                "• 软件会先保存当前工程或草稿，然后关闭。\n"
-                "• 程序文件、卸载信息和开始菜单/桌面快捷方式会被移除，卸载后不会自动重启。\n"
-                "• 你的工程、模板、导出和设置仍会保留在下面的用户数据文件夹，需彻底清理时可手动删除：\n"
-                + str(self._update_data_dir))
-            keep_button = box.addButton("卸载并保留用户数据", QMessageBox.ButtonRole.AcceptRole)
+                "确定要彻底卸载布置工坊吗？\n\n"
+                "• 软件会先关闭，再移除程序文件、卸载信息和开始菜单/桌面快捷方式。\n"
+                "• 用户数据文件夹里的工程、模板、备份、导出、设置、更新缓存也会一并永久删除，无法恢复：\n"
+                + str(self._update_data_dir)
+                + "\n\n如需保留作品，请先取消并手动备份。")
+            remove_button = box.addButton("彻底卸载并删除全部数据", QMessageBox.ButtonRole.DestructiveRole)
             cancel_button = box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(cancel_button)
             box.setEscapeButton(cancel_button)
             box.exec()
-            confirmed = box.clickedButton() is keep_button
+            confirmed = box.clickedButton() is remove_button
         if not confirmed:
             return
         window = self.parentWidget()
@@ -1053,7 +1066,7 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(self, "无法启动卸载", str(exc))
             return
         self._uninstalling = True
-        self._set_update_status("卸载程序已启动，软件将关闭；你的用户数据已保留。", "found")
+        self._set_update_status("卸载程序已启动，软件将关闭；程序与用户数据将一并彻底删除。", "found")
         try:
             if window is not None and hasattr(window, "close"):
                 window.close()
@@ -1075,13 +1088,13 @@ class SettingsDialog(QDialog):
 class ShortcutsDialog(QDialog):
     ROWS = [
         ("拖动 / 缩放模块", "直接拖动模块；拖动四周的方形手柄改变宽高"),
-        ("旋转模块", "把鼠标移到四个角手柄的外侧，环形箭头出现后拖动即可旋转（像 Photoshop 的变换框）；按住 Shift 吸附到 15° 的整数倍。也可在右侧输入精确角度"),
+        ("旋转模块", "把鼠标移到四个角外、沿着该角对角线向外约 4–22px 的窄条旋转区（不要贴着边缘线走），环形箭头出现后拖动即可旋转；按住 Shift 吸附到 15° 的整数倍。角上的小方块仍负责缩放，也可在右侧输入精确角度"),
         ("多选", "Shift + 点击；或在画布空白处拖出选框，每个所选模块自己的边缘会明暗流动"),
         ("精确微调", "方向键移动 1 px；Shift + 方向键移动 10 px"),
         ("临时关闭吸附", "拖动时按住 Ctrl"),
         ("平移画布", "空格 + 拖动；或按住鼠标中键拖动"),
         ("缩放画布", "直接滚动滚轮（无需 Ctrl），以鼠标位置为中心；或 Ctrl + = / Ctrl + -"),
-        ("滚动属性面板", "鼠标放在右侧属性上直接滚动滚轮即可，无需先点一下；经过滑杆、数字框、下拉框时只滚动面板，不会误改数值"),
+        ("滚动属性面板 / 滚轮调值", "鼠标放在右侧属性上直接滚轮即可滚动面板。滑杆、数字框、下拉框未点选时只滚面板；先点一下对应属性让它获得焦点，再在该控件上滚轮即可调值（滑杆改数值、数字框加减、下拉框切换选项）。"),
         ("适应窗口", "Ctrl + 0，或点工具栏的「适应」"),
         ("撤销 / 重做", "Ctrl + Z / Ctrl + Y（或 Ctrl + Shift + Z）；顶部有文字按钮和动作提示，一次拖动/一段输入只算一步"),
         ("复制 / 粘贴 / 直接复制", "Ctrl + C / Ctrl + V / Ctrl + D"),

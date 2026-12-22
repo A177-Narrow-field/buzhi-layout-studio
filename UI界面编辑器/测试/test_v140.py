@@ -1075,8 +1075,8 @@ class LibraryV140Tests(GuiCase):
         # 除了用户截图里的4个长名控件，组合模块中的两个长名称（状态卡/快捷栏）也同样用宽卡。
         self.assertEqual(set(long_ids), {"mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar",
                                          "module_status", "module_hotbar"})
-        # 组合模块本来一直是整行宽卡（4个），不因长短变化；它们当然也应装得下标题。
-        combo_ids = {item["id"] for group in MOD.LIBRARY_GROUPS if group["title"] == "组合模块" for item in group["items"]}
+        # v1.6.2：组合模块与 Minecraft 组全部用宽卡，给左侧真实样式参考图留出足够空间。
+        combo_ids = {item["id"] for group in MOD.LIBRARY_GROUPS if group["title"] in ("组合模块", "Minecraft · 我的世界控件") for item in group["items"]}
         wide_ids = set(long_ids) | combo_ids
         card_for = {card._drag_payload: card for card in cards}
         for item in library_items:
@@ -1172,7 +1172,7 @@ class LibraryV140Tests(GuiCase):
         panel = self.win.library_panel
         menu = panel._make_item_menu("base_button")
         actions = [a for a in menu.actions() if a.text()]
-        self.assertEqual(actions[0].text(), "添加「按钮」到画布中央")
+        self.assertEqual(actions[0].text(), "添加「按钮」到屏幕中央（保持当前视野）")
         self.assertEqual(actions[-1].text(), "插入时带示例文字")
         self.assertTrue(actions[-1].isCheckable())
         self.assertFalse(actions[-1].isChecked())

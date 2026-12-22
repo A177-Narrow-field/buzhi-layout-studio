@@ -308,6 +308,28 @@ def _hard_border_rects(style: dict, rect: QRectF) -> list[tuple[str, QRectF]]:
             (color, QRectF(x, y, width, h)), (color, QRectF(x + w - width, y, width, h))]
 
 
+def _flat_outline_rects(style: dict, rect: QRectF) -> list[tuple[str, QRectF]]:
+    width = max(0.0, float(style.get("borderWidth", 0) or 0))
+    color = style.get("border", "#00000000")
+    if width <= 0 or parse_color(color).alpha() <= 0:
+        return []
+    width = min(width, rect.width() / 2, rect.height() / 2)
+    x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+    return [(color, QRectF(x, y, w, width)), (color, QRectF(x, y + h - width, w, width)),
+            (color, QRectF(x, y, width, h)), (color, QRectF(x + w - width, y, width, h))]
+
+
+def _paint_flat_outline(p: QPainter, style: dict, rect: QRectF, path: QPainterPath) -> None:
+    layers = _flat_outline_rects(style, rect)
+    if not layers:
+        return
+    p.save()
+    p.setClipPath(path)
+    for color, band in layers:
+        p.fillRect(band, QColor(color))
+    p.restore()
+
+
 def _paint_hard_layers(p: QPainter, style: dict, rect: QRectF, path: QPainterPath) -> None:
     layers = _hard_bevel_bands(style, rect) + _hard_border_rects(style, rect)
     if not layers:
@@ -792,8 +814,12 @@ class DocumentRenderer:
                        gradient_brush(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), bar))
         p.restore()
         mc_mode = _is_hard_bevel(style)
+        flat_mode = not bool(style.get("bevel"))
+        compact = mc_mode or flat_mode
         if mc_mode:
             _paint_hard_layers(p, style, bar, path)
+        elif flat_mode:
+            _paint_flat_outline(p, style, bar, path)
         else:
             border_w = float(style.get("borderWidth", 0) or 0)
             if border_w > 0:
@@ -802,13 +828,15 @@ class DocumentRenderer:
                     pen = QPen(color, border_w)
                     pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
                     p.strokePath(path, pen)
-        knob_w = min(bar.width(), 12.0 if mc_mode else max(10.0, min(22.0, bar.height() * 0.66)))
+        knob_w = min(bar.width(), 12.0 if compact else max(10.0, min(22.0, bar.height() * 0.66)))
         knob_rect = QRectF(bar.x() + fraction * max(0.0, bar.width() - knob_w), bar.y(), knob_w, bar.height())
         knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
                           borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
-                          radius=0 if mc_mode else style.get("radius", 0), corner="square" if mc_mode else style.get("corner", "square"))
-        knob_path = rounded_or_cut_path(knob_rect, "square" if mc_mode else knob_style.get("corner", "square"), knob_style.get("radius", 0))
-        cls._surface(p, knob_style, knob_rect, knob_path, gradient=False, shadow=False, bevel=mc_mode, border=True)
+                          radius=0 if compact else style.get("radius", 0), corner="square" if compact else style.get("corner", "square"))
+        knob_path = rounded_or_cut_path(knob_rect, "square" if compact else knob_style.get("corner", "square"), knob_style.get("radius", 0))
+        cls._surface(p, knob_style, knob_rect, knob_path, gradient=False, shadow=False, bevel=mc_mode, border=not flat_mode)
+        if flat_mode:
+            _paint_flat_outline(p, knob_style, knob_rect, knob_path)
         if text:
             p.save()
             p.setFont(make_font(label_size, props.get("fontFamily", "sans"), props.get("fontWeight", 600)))
@@ -985,6 +1013,17 @@ class _SvgBuilder:
             fit = bg.get("imageFit", "cover")
             aspect = {"contain": "xMidYMid meet", "stretch": "none"}.get(fit, "xMidYMid slice")
             self.body.append(f'<image x="0" y="0" width="{w}" height="{h}" preserveAspectRatio="{aspect}" opacity="{float(bg.get("imageOpacity", 100)) / 100:.2f}" href="{self._esc(image)}"/>')
+
+    def _svg_flat_outline(self, style: dict, rect: QRectF, d: str) -> None:
+        layers = _flat_outline_rects(style, rect)
+        if not layers:
+            return
+        cid = self._uid("outlineclip")
+        self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
+        self.body.append(f'<g clip-path="url(#{cid})" shape-rendering="crispEdges">')
+        for color, band in layers:
+            self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{self._esc(color)}"/>')
+        self.body.append("</g>")
 
     def _svg_hard_layers(self, style: dict, rect: QRectF, d: str) -> None:
         layers = _hard_bevel_bands(style, rect) + _hard_border_rects(style, rect)
@@ -1242,17 +1281,23 @@ class _SvgBuilder:
             fill = self._gradient(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), 0, header_h, w, rect.height())
             self.body.append(f'<rect x="0" y="{header_h:.2f}" width="{w * frac:.2f}" height="{rect.height():.2f}" fill="{fill}" clip-path="url(#{cid})"/>')
         mc_mode = _is_hard_bevel(style)
+        flat_mode = not bool(style.get("bevel"))
+        compact = mc_mode or flat_mode
         bw = float(style.get("borderWidth", 0) or 0)
         if mc_mode:
             self._svg_hard_layers(style, rect, d)
+        elif flat_mode:
+            self._svg_flat_outline(style, rect, d)
         elif bw > 0 and parse_color(style.get("border", "#33485d")).alpha() > 0:
             self.body.append(f'<path d="{d}" fill="none" stroke="{self._esc(style.get("border"))}" stroke-width="{bw:.2f}"/>')
-        knob_w = min(w, 12.0 if mc_mode else max(10.0, min(22.0, rect.height() * 0.66)))
+        knob_w = min(w, 12.0 if compact else max(10.0, min(22.0, rect.height() * 0.66)))
         knob_rect = QRectF(frac * max(0.0, w - knob_w), header_h, knob_w, rect.height())
         knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
                           borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
-                          radius=0 if mc_mode else style.get("radius", 0), corner="square" if mc_mode else style.get("corner", "square"))
-        self._surface(knob_style, knob_rect, gradient=False, shadow=False, border=True)
+                          radius=0 if compact else style.get("radius", 0), corner="square" if compact else style.get("corner", "square"))
+        knob_d = self._surface(knob_style, knob_rect, gradient=False, shadow=False, border=not flat_mode)
+        if flat_mode:
+            self._svg_flat_outline(knob_style, knob_rect, knob_d)
         if text:
             family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
             self.body.append(f'<text x="{w / 2:.2f}" y="{header_h / 2 + label_size * 0.35:.2f}" text-anchor="middle" font-family="{family},sans-serif" font-size="{label_size:.2f}" font-weight="{int(props.get("fontWeight", 600))}" fill="{self._esc(props.get("labelColor", "#eaf7f3"))}">{self._esc(text)}</text>')

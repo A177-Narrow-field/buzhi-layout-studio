@@ -8,9 +8,9 @@ import json
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFileDialog, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QColorDialog, QDialog, QFileDialog, QFrame, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
                                QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -24,11 +24,11 @@ from .canvas import CanvasView
 from .dialogs import (AiHandoffDialog, GalleryDialog, ProjectsDialog, ScreenDialog, SettingsDialog, ShortcutsDialog)
 from .inspector import Inspector
 from .library import LayersPanel, LibraryPanel, TemplatesPanel
-from .painting import DocumentRenderer
+from .painting import DocumentRenderer, parse_color
 from .state import EditorStore
 from .storage import Storage, resource_path
 from .version import APP_NAME, WINDOW_TITLE
-from .widgets import Toast, icon_button
+from .widgets import Toast, icon_button, qcolor_to_hex
 
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
                ".bmp": "image/bmp", ".gif": "image/gif"}
@@ -256,6 +256,7 @@ class MainWindow(QMainWindow):
         self.layers_panel = LayersPanel(self.store, self.left_stack)
         self.library_panel.itemRequested.connect(self.add_library_item)
         self.templates_panel.templateRequested.connect(self.insert_template)
+        self.templates_panel.templateRenameRequested.connect(self.rename_template)
         self.templates_panel.templateDeleteRequested.connect(self.delete_template)
         self.templates_panel.saveTemplateRequested.connect(self.save_template_from_selection)
         self.left_stack.addWidget(self.library_panel)
@@ -305,12 +306,12 @@ class MainWindow(QMainWindow):
         # v1.3.0：显眼的自定义背景入口。和「导入图片」分开：这里设置的是整张画布的背景，不是前景图片层。
         self.background_button = QPushButton(" 自定义背景")
         self.background_button.setObjectName("stageBackgroundButton")
-        self.background_button.setIcon(icons.icon("image", "#b8f4e5", 16))
+        self.background_button.setIcon(icons.icon("palette", "#b8f4e5", 16))
         self.background_button.setIconSize(QSize(16, 16))
         self.background_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.background_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.background_button.setToolTip("选择自己的本地图片作为整张画布的自定义背景（PNG / JPG / WebP / BMP / GIF首帧，单张≤6MB，自动嵌入工程）。图片画在所有模块后面，透明/半透明通道保留；导入后右侧可改显示方式、不透明度和移除。")
-        self.background_button.clicked.connect(lambda: self.pick_image("background"))
+        self.background_button.setToolTip("自定义整张画布的背景：可选「纯色背景」打开取色器调任意颜色和透明度；或选「图片背景」挑自己的本地图片（PNG / JPG / WebP / BMP / GIF，单张≤6MB，自动嵌入工程）。图片画在所有模块后面，透明/半透明通道保留；右侧还能改显示方式、不透明度，或把纯色与图片叠加。")
+        self.background_button.clicked.connect(self.customize_background)
         tl.addSpacing(5)
         tl.addWidget(self.background_button)
         tl.addStretch(1)
@@ -879,6 +880,17 @@ class MainWindow(QMainWindow):
             extra = f" · {len(nodes)} 个模块" if len(nodes) > 1 else ""
             self.show_toast(f"已添加「{label}」{extra}" if len(nodes) == 1 else f"已添加 {len(nodes)} 个模块「{label}」")
 
+    def _default_insert_point(self) -> QPointF:
+        canvas = self.canvas
+        canvas_rect = canvas._canvas_rect()
+        visible = canvas_rect.intersected(QRectF(canvas.rect()))
+        if visible.isEmpty():
+            point = QPointF(self.store.doc["screen"]["width"] / 2.0, self.store.doc["screen"]["height"] / 2.0)
+        else:
+            point = canvas.widget_to_doc(visible.center())
+        offset = float((self.insert_counter % 7) * 14)
+        return QPointF(point.x() + offset, point.y() + offset)
+
     def _position_new_nodes_at(self, nodes: list[dict], drop_point: QPointF | None) -> None:
         """把新节点/整组模板的中心放到拖放的设计坐标；越界时夹回画布内，避免丢到看不见的地方。"""
         if drop_point is None or not nodes:
@@ -934,6 +946,8 @@ class MainWindow(QMainWindow):
             return
         if not getattr(self.library_panel, "default_text_enabled", False):
             MOD.blank_library_text(template)  # v1.4.0 默认空白控件；左栏开关打开才保留示例文字
+        if drop_point is None:
+            drop_point = self._default_insert_point()
         new_nodes = M.instantiate_nodes(template, self.store.doc, cascade_step=self.insert_counter, center_constraints=True)
         self._position_new_nodes_at(new_nodes, drop_point)
         self.insert_counter += 1
@@ -978,6 +992,8 @@ class MainWindow(QMainWindow):
         if not template:
             return
         self.store.finish_edit()
+        if drop_point is None:
+            drop_point = self._default_insert_point()
         new_nodes = M.instantiate_nodes(template["nodes"], self.store.doc, cascade_step=self.insert_counter, center_constraints=True)
         self._position_new_nodes_at(new_nodes, drop_point)
         self.insert_counter += 1
@@ -987,6 +1003,31 @@ class MainWindow(QMainWindow):
         self.store.mutate(lambda doc: doc["nodes"].extend(new_nodes), f'插入模板「{template["name"]}」', selection=ids, reason="structure")
         self.show_toast(f'已插入模板「{template["name"]}」：{len(new_nodes)} 个模块', 3000)
         QTimer.singleShot(0, lambda: self.canvas.setFocus(Qt.FocusReason.OtherFocusReason))
+
+    def rename_template(self, template_id: str) -> None:
+        template = next((t for t in self.templates if t["id"] == template_id), None)
+        if not template:
+            return
+        current = str(template.get("name", "未命名组合"))
+        name, ok = QInputDialog.getText(self, "重命名模板", "给模板起个新名字：", QLineEdit.EchoMode.Normal, current)
+        if not ok:
+            return
+        clean = (name or "").strip()[:60]
+        if not clean:
+            self.show_toast("模板名称不能为空，仍保留原名称。", 2600)
+            return
+        if clean == current:
+            return
+        try:
+            renamed = self.storage.rename_template(template_id, clean)
+            if renamed is None:
+                raise ValueError("模板可能已被删除")
+            self.templates = self.storage.load_templates()
+            self.templates_panel.set_templates(self.templates)
+        except Exception as exc:
+            QMessageBox.warning(self, "重命名失败", f"无法写入模板库：\n{exc}")
+            return
+        self.show_toast(f'已将模板重命名为「{renamed["name"]}」', 2800)
 
     def delete_template(self, template_id: str) -> None:
         template = next((t for t in self.templates if t["id"] == template_id), None)
@@ -1325,6 +1366,53 @@ class MainWindow(QMainWindow):
             message += f" 已跳过 {skipped} 个不支持/损坏/过大的文件。"
         self.show_toast(message, 3800)
         return len(new_nodes)
+
+    def background_choice_menu(self) -> QMenu:
+        menu = QMenu(self)
+        menu.setObjectName("backgroundChoiceMenu")
+        solid = menu.addAction(icons.icon("palette", "#8ceacc", 16), "纯色背景 · 自定义颜色…")
+        solid.setData("solid")
+        image = menu.addAction(icons.icon("image", "#dcc8ff", 16), "图片背景 · 选择本地图片…")
+        image.setData("image")
+        menu.setToolTip("自定义画布背景：任意纯色，或自己的本地图片")
+        return menu
+
+    def _exec_background_menu(self, menu: QMenu):
+        return menu.exec(self.background_button.mapToGlobal(QPoint(0, self.background_button.height())))
+
+    def customize_background(self) -> None:
+        menu = self.background_choice_menu()
+        action = self._exec_background_menu(menu)
+        if action is None:
+            return
+        if action.data() == "solid":
+            self.choose_solid_background()
+        elif action.data() == "image":
+            self.pick_image("background")
+
+    def choose_solid_background(self) -> None:
+        bg = self.store.doc["screen"]["background"]
+        current = parse_color(str(bg.get("from") or "#0b1118"))
+        chosen = QColorDialog.getColor(current, self, "选择纯色背景 · 任意颜色与透明度",
+                                       QColorDialog.ColorDialogOption.ShowAlphaChannel)
+        if chosen.isValid():
+            self.set_solid_background(qcolor_to_hex(chosen))
+
+    def set_solid_background(self, color: str) -> bool:
+        color = str(color).lower()
+        self.store.finish_edit()
+
+        def apply(doc):
+            bg = doc["screen"]["background"]
+            bg["type"] = "solid"
+            bg["from"] = color
+
+        if not self.store.mutate(apply, f"设置自定义纯色背景 {color}", reason="property"):
+            return False
+        self.store.set_selection([])
+        QTimer.singleShot(0, self.inspector.rebuild)
+        self.show_toast(f"已设为自定义纯色背景 {color}；右侧可继续改颜色和透明度，也可叠加自定义图片。", 4200)
+        return True
 
     def pick_image(self, target: str) -> None:
         dialog_title = {"background": "选择自定义背景图片 · 自己的本地图片", "new": "选择自己的图片 · 添加为图片层", "node": "选择自己的图片 · 更换图片层"}.get(target, "选择图片")

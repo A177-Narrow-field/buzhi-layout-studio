@@ -963,7 +963,9 @@ class DropsAndSettingsTests(GuiCase):
         self.pump(3)
         self.assertEqual(len(win.store.selection), 1)
         history_before = len(win.store.past)
-        with mock.patch.object(MW.QFileDialog, "getOpenFileName", return_value=(str(background_png), "")) as chooser:
+        choose_image = lambda menu, *args: next(action for action in menu.actions() if action.data() == "image")
+        with mock.patch.object(MW.QFileDialog, "getOpenFileName", return_value=(str(background_png), "")) as chooser, \
+                mock.patch.object(win, "_exec_background_menu", side_effect=choose_image):
             win.background_button.click()
             self.pump(4)
             QTest.qWait(85)  # 让Qt完成重建布局后的延迟滚动定位

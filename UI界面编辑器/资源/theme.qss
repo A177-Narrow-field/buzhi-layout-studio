@@ -337,7 +337,6 @@ QPushButton#libCard {
     border-radius: 9px;
     padding: 0;
     text-align: left;
-    min-height: 50px;
 }
 QPushButton#libCard:hover {
     background-color: #192632;
@@ -350,13 +349,17 @@ QPushButton#libCard QLabel, QPushButton#libWideCard QLabel {
     background: transparent;
     border: none;
 }
+QPushButton#libCard QLabel#libModulePreview, QPushButton#libWideCard QLabel#libModulePreview {
+    background-color: #0c141c;
+    border: 1px solid #223240;
+    border-radius: 6px;
+}
 QPushButton#libWideCard {
     background-color: #131b24;
     border: 1px solid #222f3c;
     border-radius: 10px;
     padding: 0;
     text-align: left;
-    min-height: 58px;
 }
 QPushButton#libWideCard:hover {
     background-color: #182631;
@@ -889,10 +892,19 @@ QPushButton#presetCard[current="true"] {
 QPushButton#presetCard QLabel {
     background: transparent;
 }
-QLabel#presetRatio {
-    color: #ebf5f1;
-    font-size: 19px;
+QPushButton#presetCard QLabel#presetRatioGlyph {
+    color: #f1fbf7;
+    background-color: #0b151e;
+    border: 1px solid #35546a;
+    border-radius: 4px;
+    font-size: 11px;
     font-weight: 800;
+    padding: 0px;
+}
+QPushButton#presetCard[current="true"] QLabel#presetRatioGlyph {
+    color: #d9fff4;
+    background-color: #0b2822;
+    border: 1px solid #62dbb8;
 }
 QLabel#presetTitle {
     color: #b8cdcf;

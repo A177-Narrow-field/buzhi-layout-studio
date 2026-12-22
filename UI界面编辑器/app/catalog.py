@@ -182,7 +182,12 @@ SCREEN_PRESETS = [
     {"id": "classic", "ratio": "4:3", "label": "经典比例", "width": 640, "height": 480, "tag": "4:3", "desc": "复古显示器、老式游戏界面"},
     {"id": "ultrawide", "ratio": "21:9", "label": "超宽屏", "width": 1680, "height": 720, "tag": "带鱼屏", "desc": "超宽游戏界面 / 电影感布局"},
     {"id": "square", "ratio": "1:1", "label": "方形画布", "width": 720, "height": 720, "tag": "1:1", "desc": "头像、启动图、方形卡片"},
-    {"id": "portrait", "ratio": "9:16", "label": "竖屏画布", "width": 540, "height": 960, "tag": "竖屏", "desc": "手机界面、窄窗口布局"},
+    {"id": "portrait", "ratio": "9:16", "label": "竖屏画布 · 抖音", "width": 540, "height": 960, "tag": "9:16", "desc": "手机竖屏界面、短视频与窄窗口布局"},
+    {"id": "portrait34", "ratio": "3:4", "label": "办公竖屏", "width": 900, "height": 1200, "tag": "3:4", "desc": "电子书、竖版海报与办公平板界面"},
+    {"id": "portrait12", "ratio": "1:2", "label": "细长竖屏", "width": 720, "height": 1440, "tag": "1:2", "desc": "长图、活动页与超窄竖向界面"},
+    {"id": "wide2", "ratio": "2:1", "label": "双倍宽屏", "width": 1600, "height": 800, "tag": "2:1", "desc": "超宽桌面、双栏对比与横向状态板"},
+    {"id": "cinema235", "ratio": "2.35:1", "label": "宽银幕电影", "width": 1880, "height": 800, "tag": "2.35:1", "desc": "2.35:1 宽银幕比例，适合横向标题与分镜"},
+    {"id": "cinema185", "ratio": "1.85:1", "label": "标准电影画幅", "width": 1480, "height": 800, "tag": "1.85:1", "desc": "1.85:1 标准电影比例，兼顾宽度与高度"},
     {"id": "mc3", "ratio": "16:9", "label": "Minecraft · GUI 3", "width": 640, "height": 360, "tag": "MC", "desc": "1080p 屏幕，GUI 缩放 3 时的虚拟坐标"},
     {"id": "mc4", "ratio": "16:9", "label": "Minecraft · GUI 4", "width": 480, "height": 270, "tag": "MC", "desc": "1080p 屏幕，GUI 缩放 4 时的虚拟坐标"},
     {"id": "mc720", "ratio": "16:9", "label": "Minecraft · 720p / GUI 3", "width": 427, "height": 240, "tag": "MC", "desc": "720p 屏幕，GUI 缩放 3 时的经典尺寸"},
@@ -309,7 +314,8 @@ def ratio_label(width: int, height: int) -> str:
         return "自定义"
     r = float(width) / float(height)
     common = [(16 / 9, "16:9"), (16 / 10, "16:10"), (4 / 3, "4:3"), (21 / 9, "21:9"),
-              (1.0, "1:1"), (9 / 16, "9:16"), (3 / 2, "3:2"), (32 / 9, "32:9")]
+              (1.0, "1:1"), (9 / 16, "9:16"), (3 / 2, "3:2"), (32 / 9, "32:9"),
+              (47 / 20, "2.35:1"), (37 / 20, "1.85:1"), (2.0, "2:1"), (3 / 4, "3:4"), (1 / 2, "1:2")]
     for value, label in common:
         if abs(r - value) < 0.013:
             return label

@@ -47,14 +47,16 @@ class DefaultsV161Tests(unittest.TestCase):
                 self.assertNotEqual(old_cap, extreme)
                 self.assertEqual(extreme, beyond)
 
-    def test_both_builtin_sliders_default_to_depth_with_black_outlines(self):
-        for item_id in ("base_slider", "mc_slider"):
-            with self.subTest(item=item_id):
-                style = MOD.build_item(item_id)[0]["style"]
-                self.assertTrue(style["bevel"])
-                self.assertEqual(style["bevelStyle"], "recessed")
-                self.assertEqual((style["border"], style["borderWidth"]), ("#000000", 1))
-        for item_id in ("mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar", "mc_slider"):
+    def test_base_slider_defaults_to_depth_and_original_slider_is_flat_with_black_outlines(self):
+        base = MOD.build_item("base_slider")[0]["style"]
+        self.assertTrue(base["bevel"])
+        self.assertEqual(base["bevelStyle"], "recessed")
+        self.assertEqual((base["border"], base["borderWidth"]), ("#000000", 1))
+        original = MOD.build_item("mc_slider")[0]["style"]
+        self.assertFalse(original["bevel"])
+        self.assertEqual(original["bevelStyle"], "soft")
+        self.assertEqual((original["border"], original["borderWidth"]), ("#000000", 1))
+        for item_id in ("mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar"):
             with self.subTest(item=item_id):
                 style = MOD.build_item(item_id)[0]["style"]
                 self.assertTrue(style["bevel"])
@@ -110,35 +112,34 @@ class PixelsV161Tests(unittest.TestCase):
                     if border:
                         self.assertGreaterEqual(svg.count(f'fill="{border_color}"'), 4)
 
-    def test_slider_track_is_recessed_and_knob_is_raised_with_black_outline(self):
-        for item_id in ("base_slider", "mc_slider"):
-            for pixel in (False, True):
-                with self.subTest(item=item_id, pixel=pixel):
-                    node, doc, image = self.render(item_id, pixel=pixel)
-                    w, h = node["frame"]["width"], node["frame"]["height"]
-                    color = lambda x, y: image.pixelColor(x, y).name()
-                    top = [color(100 + w - 10, 100 + i) for i in range(5)]
-                    bottom = [color(100 + w - 10, 100 + h - 1 - i) for i in range(5)]
-                    self.assertEqual(top[:3], ["#000000", "#373737", "#373737"], item_id + " recessed top")
-                    self.assertEqual(bottom[:3], ["#000000", "#ffffff", "#ffffff"], item_id + " recessed bottom")
-                    self.assertNotIn(top[3], ("#000000", "#373737"))
-                    self.assertNotIn(bottom[3], ("#000000", "#ffffff"))
-                    knob_w = 12 if item_id == "mc_slider" else max(10.0, min(22.0, h * 0.66))
-                    knob_x = int(round(100 + (w - knob_w) * node["props"]["value"] / 100.0 + knob_w / 2))
-                    knob_top = [color(knob_x, 100 + i) for i in range(4)]
-                    knob_bottom = [color(knob_x, 100 + h - 1 - i) for i in range(4)]
-                    self.assertEqual(knob_top[:3], ["#000000", "#ffffff", "#ffffff"], item_id + " raised knob top")
-                    self.assertEqual(knob_bottom[:3], ["#000000", "#555555", "#555555"], item_id + " raised knob bottom")
-                    self.assertEqual(knob_top[3], node["style"]["knob"])
-                    self.assertEqual(knob_bottom[3], node["style"]["knob"])
-                    left = [color(100 + i, 100 + h // 2) for i in range(3)]
-                    right = [color(100 + w - 1 - i, 100 + h // 4) for i in range(3)]
-                    self.assertEqual(left, ["#000000", "#373737", "#373737"])
-                    self.assertEqual(right, ["#000000", "#ffffff", "#ffffff"])
-                    svg = DocumentRenderer.export_svg(doc)
-                    for fill in ("#000000", "#373737", "#ffffff", "#555555", node["style"]["knob"]):
-                        self.assertIn(f'fill="{fill}"', svg)
-                    self.assertGreaterEqual(svg.count('shape-rendering="crispEdges"'), 2)
+    def test_base_slider_track_is_recessed_and_knob_is_raised_with_black_outline(self):
+        for pixel in (False, True):
+            with self.subTest(item="base_slider", pixel=pixel):
+                node, doc, image = self.render("base_slider", pixel=pixel)
+                w, h = node["frame"]["width"], node["frame"]["height"]
+                color = lambda x, y: image.pixelColor(x, y).name()
+                top = [color(100 + w - 10, 100 + i) for i in range(5)]
+                bottom = [color(100 + w - 10, 100 + h - 1 - i) for i in range(5)]
+                self.assertEqual(top[:3], ["#000000", "#373737", "#373737"], "base_slider recessed top")
+                self.assertEqual(bottom[:3], ["#000000", "#ffffff", "#ffffff"], "base_slider recessed bottom")
+                self.assertNotIn(top[3], ("#000000", "#373737"))
+                self.assertNotIn(bottom[3], ("#000000", "#ffffff"))
+                knob_w = max(10.0, min(22.0, h * 0.66))
+                knob_x = int(round(100 + (w - knob_w) * node["props"]["value"] / 100.0 + knob_w / 2))
+                knob_top = [color(knob_x, 100 + i) for i in range(4)]
+                knob_bottom = [color(knob_x, 100 + h - 1 - i) for i in range(4)]
+                self.assertEqual(knob_top[:3], ["#000000", "#ffffff", "#ffffff"], "base_slider raised knob top")
+                self.assertEqual(knob_bottom[:3], ["#000000", "#555555", "#555555"], "base_slider raised knob bottom")
+                self.assertEqual(knob_top[3], node["style"]["knob"])
+                self.assertEqual(knob_bottom[3], node["style"]["knob"])
+                left = [color(100 + i, 100 + h // 2) for i in range(3)]
+                right = [color(100 + w - 1 - i, 100 + h // 4) for i in range(3)]
+                self.assertEqual(left, ["#000000", "#373737", "#373737"])
+                self.assertEqual(right, ["#000000", "#ffffff", "#ffffff"])
+                svg = DocumentRenderer.export_svg(doc)
+                for fill in ("#000000", "#373737", "#ffffff", "#555555", node["style"]["knob"]):
+                    self.assertIn(f'fill="{fill}"', svg)
+                self.assertGreaterEqual(svg.count('shape-rendering="crispEdges"'), 2)
 
     def test_light_mod_example_value_slot_uses_the_same_depth_language(self):
         with tempfile.TemporaryDirectory(prefix="buzhi_test_v161_example_") as folder:
@@ -197,7 +198,7 @@ class GuiV161Tests(unittest.TestCase):
         QApplication.sendEvent(target, event)
         self.pump(2)
 
-    def test_inspector_wheel_scrolls_without_changing_slider_spin_or_combo_values(self):
+    def test_inspector_wheel_without_focused_property_only_scrolls_without_changing_values(self):
         node = self.load_one("base_slider")
         bar = self.win.inspector.scroll.verticalScrollBar()
         self.assertGreater(bar.maximum(), 0)
@@ -319,39 +320,6 @@ class GuiV161Tests(unittest.TestCase):
         self.win.store.set_selection([a["id"]])
         self.pump(3)
         self.assertFalse(canvas._march_timer.isActive())
-
-    def test_canvas_ratio_badge_sits_inside_frame_and_is_editor_only(self):
-        canvas = self.win.canvas
-        screen = canvas.store.doc["screen"]
-        self.assertEqual((screen["width"], screen["height"]), (1920, 1080))
-        self.assertEqual(canvas._aspect_ratio_text(screen), "16:9")
-        self.assertEqual(canvas._aspect_ratio_text({"width": 1080, "height": 1920}), "9:16")
-        self.assertEqual(canvas._aspect_ratio_text({"width": 720, "height": 720}), "1:1")
-        self.assertEqual(canvas._aspect_ratio_text({"width": 1000, "height": 777}), "1000:777")
-        frame = canvas._canvas_rect()
-        badge, text = canvas._ratio_badge(frame)
-        self.assertTrue(frame.contains(badge))
-        self.assertTrue(QRectF(canvas.rect()).contains(badge))
-        self.assertIn("画布比例", text)
-        self.assertIn("16:9", text)
-        self.assertIn("1920 × 1080 px", text)
-        self.assertGreater(badge.width(), 180)
-        self.assertGreaterEqual(badge.height(), 28)
-        self.pump(3)
-        editor = canvas.grab().toImage()
-        canvas.preview = True
-        canvas.update()
-        self.pump(3)
-        preview = canvas.grab().toImage()
-        canvas.preview = False
-        canvas.update()
-        self.pump(3)
-        area = badge.toAlignedRect().intersected(editor.rect())
-        changed = sum(editor.pixelColor(x, y) != preview.pixelColor(x, y)
-                      for y in range(area.top(), area.bottom() + 1)
-                      for x in range(area.left(), area.right() + 1))
-        self.assertGreater(changed, 200)
-        self.assertNotIn("画布比例", DocumentRenderer.export_svg(self.win.store.doc))
 
     def rotation_start(self, direction, gap=8.0):
         canvas = self.win.canvas

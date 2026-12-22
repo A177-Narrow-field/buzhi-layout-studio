@@ -41,6 +41,13 @@ class UninstallerCoreTests(unittest.TestCase):
         standard.write_bytes(b"standard")
         self.assertEqual(UN.find_uninstaller(self.target), standard.resolve())
 
+    def test_installer_script_deletes_entire_user_data_tree_on_uninstall(self):
+        iss = (Path(__file__).resolve().parents[1] / "工具" / "安装包.iss").read_text(encoding="utf-8")
+        section = iss.split("[UninstallDelete]", 1)[1]
+        self.assertIn('Type: filesandordirs; Name: "{app}\\用户数据"', section)
+        self.assertIn('Type: dirifempty; Name: "{app}"', section)
+        self.assertNotIn("不随卸载删除", section)
+
     def test_uninstaller_command_is_silent_except_progress_and_never_restarts(self):
         exe = self.make_installed()
         command = UN.build_uninstaller_command(exe)
@@ -134,7 +141,8 @@ class UninstallerDialogTests(unittest.TestCase):
         self.assertTrue(dialog.uninstall_button.isEnabled())
         self.assertEqual(dialog.uninstall_button.text(), "卸载布置工坊")
         self.assertEqual(dialog.uninstall_button.objectName(), "dangerButton")
-        self.assertIn("用户数据", dialog.uninstall_button.toolTip())
+        self.assertIn("连同用户数据", dialog.uninstall_button.toolTip())
+        self.assertIn("一并永久删除", dialog.uninstall_button.toolTip())
         hidden = self.make_dialog(uninstaller_finder=lambda: None, uninstaller_launcher=lambda path: 1)
         hidden.show()
         self.pump()
@@ -175,7 +183,7 @@ class UninstallerDialogTests(unittest.TestCase):
         self.pump()
         self.assertEqual(calls, ["prepare", ("launch", self.unins), "close", "quit"])
         self.assertTrue(dialog._uninstalling)
-        self.assertIn("用户数据已保留", dialog.update_status.text())
+        self.assertIn("程序与用户数据将一并彻底删除", dialog.update_status.text())
 
     def test_failed_prepare_or_launch_keeps_app_open_and_reports_reason(self):
         calls = []

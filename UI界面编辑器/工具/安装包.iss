@@ -75,5 +75,6 @@ Name: "{autodesktop}\布置工坊"; Filename: "{app}\布置工坊.exe"; IconFile
 Filename: "{app}\布置工坊.exe"; Description: "立即运行 布置工坊"; Flags: nowait postinstall
 
 [UninstallDelete]
-; 只清安装器带来的运行时残留；用户自己的 工程 / 备份 / 导出 / 设置 留在 {app}\用户数据，不随卸载删除。
+; v1.6.2 起彻底卸载：程序自带的用户数据（工程 / 备份 / 导出 / 设置 / 模板 / 更新缓存）一并永久删除，不留残留。
+Type: filesandordirs; Name: "{app}\用户数据"
 Type: dirifempty; Name: "{app}"

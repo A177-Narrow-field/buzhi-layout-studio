@@ -57,7 +57,7 @@ class DefaultsV160Tests(unittest.TestCase):
         self.assertTrue(base["style"]["knob"])
         mc = MOD.build_item("mc_slider")[0]
         self.assertEqual((mc["type"], mc["frame"]["width"], mc["frame"]["height"], mc["props"]["value"]), ("slider", 200, 44, 60))
-        self.assertEqual((mc["style"]["bevel"], mc["style"]["bevelStyle"], mc["style"]["fill"], mc["style"]["knob"]), (True, "recessed", "#a8a8a8", "#c6c6c6"))
+        self.assertEqual((mc["style"]["bevel"], mc["style"]["bevelStyle"], mc["style"]["fill"], mc["style"]["knob"]), (False, "soft", "#a8a8a8", "#c6c6c6"))
         self.assertEqual(mc["props"]["labelColor"], "#f2f2f2")
         bar = MOD.build_item("lite_inset_bar")[0]
         self.assertEqual((bar["type"], bar["style"]["track"], bar["style"]["fill"], bar["style"]["bevel"], bar["style"]["bevelStyle"]), ("progress", "#000000", "#3b3b3b", True, "recessed"))

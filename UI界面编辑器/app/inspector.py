@@ -11,7 +11,7 @@ import copy
 from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QButtonGroup, QComboBox,
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QButtonGroup, QComboBox,
                                QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QScrollArea, QScrollBar, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
@@ -201,6 +201,7 @@ class Inspector(QWidget):
         self._install_wheel_guards()
 
     def _install_wheel_guards(self) -> None:
+        self._wheel_spin_edits = {}
         for widget in self.content.findChildren(QWidget):
             if isinstance(widget, QScrollBar):
                 continue
@@ -208,14 +209,34 @@ class Inspector(QWidget):
                 widget.installEventFilter(self)
                 if isinstance(widget, QAbstractSpinBox) and widget.lineEdit() is not None:
                     widget.lineEdit().installEventFilter(self)
+                    self._wheel_spin_edits[widget.lineEdit()] = widget
             elif isinstance(widget, QComboBox):
                 widget.installEventFilter(self)
                 view = widget.view()
                 view.installEventFilter(self)
                 view.viewport().installEventFilter(self)
 
+    @staticmethod
+    def _wheel_adjusts_focused_control(watched) -> bool:
+        if isinstance(watched, QAbstractItemView):
+            return watched.isVisible()
+        if isinstance(watched, QComboBox):
+            return watched.hasFocus()
+        if isinstance(watched, QAbstractSpinBox):
+            edit = watched.lineEdit()
+            return watched.hasFocus() or (edit is not None and edit.hasFocus())
+        if isinstance(watched, QAbstractSlider):
+            return watched.hasFocus()
+        return False
+
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.Wheel:
+            spin = getattr(self, "_wheel_spin_edits", {}).get(watched)
+            if spin is not None and watched.hasFocus():
+                QApplication.sendEvent(spin, event)
+                return True
+            if self._wheel_adjusts_focused_control(watched):
+                return super().eventFilter(watched, event)
             angle = event.angleDelta().y()
             pixels = event.pixelDelta().y()
             if pixels:
@@ -631,7 +652,8 @@ class Inspector(QWidget):
         type_control.changed.connect(self._background_type_changed)
         self._add(type_control)
         from_control = self._color("background", "from")
-        from_field = make_field("起始颜色（纯色时为颜色）" if full else "主颜色", from_control, self.content)
+        color_label = {"solid": "自定义纯色（点色块打开取色器）", "gradient": "渐变起始颜色", "transparent": "透明底的备用主色"}.get(bg_type, "主颜色") if full else ("纯色" if bg_type == "solid" else "主颜色")
+        from_field = make_field(color_label, from_control, self.content)
         from_field.setEnabled(bg_type != "transparent")
         self.content_layout.addWidget(from_field)
         if full:
@@ -775,7 +797,7 @@ class Inspector(QWidget):
             units.append(unit)
         self._add(self._row(units, spacing=5))
         rotation = UnitInput("旋转", node.get("rotation", 0), -360, 360, 1, 0, parent=self.content)
-        rotation.setToolTip("旋转角度（度）：正数顺时针，负数逆时针；也可在画布上拖动四个角点外侧的旋转区")
+        rotation.setToolTip("旋转角度（度）：正数顺时针，负数逆时针；也可在画布上沿四个角向外的对角线拖动窄条旋转区")
         rotation.valueChanged.connect(lambda val: self._live("node", "rotation", float(val), reason="geometry", label="旋转模块") if not self._updating else None)
         rotation.editingDone.connect(self.store.finish_edit)
         self._bind(rotation, "node", "rotation", "unit")

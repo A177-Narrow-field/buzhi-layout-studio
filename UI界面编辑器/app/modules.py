@@ -90,11 +90,11 @@ def _mc_slider():
     return [create_node("slider", {
         "name": "原版滑块", "frame": {"width": 200, "height": 44},
         "style": {"track": "#c6c6c6", "fill": "#a8a8a8", "fill2": "", "gradientAngle": 90, "border": "#000000",
-                  "borderWidth": 1, "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "recessed",
+                  "borderWidth": 1, "radius": 0, "corner": "square", "bevel": False, "bevelStyle": "soft",
                   "knob": "#c6c6c6", "shadow": False, "opacity": 100},
         "props": {"label": "音量", "value": 60, "showLabel": True, "showValue": True, "labelSize": 12,
                   "labelColor": "#f2f2f2", "fontFamily": "mono", "fontWeight": 600, "suffix": "%"},
-        "note": "我的世界风格滑块：凹入轨道与凸起方形滑块柄都有完整2px亮暗高光和1px黑边，上方标注音量。",
+        "note": "我的世界风格滑块：细长平面灰条与方形滑块柄，四边只有1px黑边，不画高光或阴影，上方标注音量。",
     })]
 
 
@@ -314,7 +314,7 @@ LIBRARY_GROUPS = [
             {"id": "lite_stone_button", "kind": "single", "label": "深灰石感按钮", "subtitle": "56px高 · 黑框 · 浅色大字", "icon": "button", "keywords": "minecraft 我的世界 模组 mod 浅灰 灰底 黑色 深灰 石质 按钮 button 保存 存点"},
             {"id": "lite_value_slot", "kind": "single", "label": "黑色数值槽", "subtitle": "黑底灰框 · 放等级/页签数字", "icon": "panel", "keywords": "minecraft 模组 mod 浅灰 黑色 数值槽 输入框 灰框 等级 页签 field"},
             {"id": "lite_inset_bar", "kind": "single", "label": "黑色凹入进度条", "subtitle": "我的世界 · 黑底 2px 凹入硬边", "icon": "progress", "keywords": "minecraft 我的世界 模组 mod 浅灰 黑色 凹入 长条 经验 bar 进度 进度条 slider field"},
-            {"id": "mc_slider", "kind": "single", "label": "原版滑块", "subtitle": "我的世界 · 凸起灰条 · 方形滑块", "icon": "slider", "keywords": "minecraft 我的世界 原版 滑块 slider 滑动 音量 范围 选项"},
+            {"id": "mc_slider", "kind": "single", "label": "原版滑块", "subtitle": "我的世界 · 平面灰条 · 方形滑块", "icon": "slider", "keywords": "minecraft 我的世界 原版 滑块 slider 滑动 音量 范围 选项"},
         ],
     },
     {

@@ -303,6 +303,16 @@ class Storage:
         self._write_templates(templates)
         return record
 
+    def rename_template(self, template_id: str, name: str) -> dict | None:
+        templates = self._read_template_file()
+        clean = str(name or "").strip()[:60] or "未命名组合"
+        for template in templates:
+            if template["id"] == template_id:
+                template["name"] = clean
+                self._write_templates(templates)
+                return dict(template)
+        return None
+
     def delete_template(self, template_id: str) -> bool:
         templates = self._read_template_file()
         kept = [t for t in templates if t["id"] != template_id]
