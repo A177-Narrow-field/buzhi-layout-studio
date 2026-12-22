@@ -9,6 +9,7 @@ v1.5.3 起发布资产是 Inno Setup 安装包：校验 SHA-256 后启动安装�
 from __future__ import annotations
 
 import ctypes
+import errno
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ import sys
 import threading
 import time
 import urllib.error
+import uuid
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -34,6 +36,11 @@ UPDATE_DIR_NAME = "更新"
 UPDATE_LOG_NAME = "更新日志.txt"
 APPLY_UPDATE_FLAG = "--apply-update"
 USER_AGENT = f"Buzhi-Layout-Studio/{APP_VERSION}"
+
+# Windows 的杀毒/索引服务常在新 EXE 刚关闭后短暂扫描它，此时 os.replace 会报
+# WinError 5/32/33。更新在后台线程执行，可安全等待后重试；v1.6.2–v1.6.4 只试一次，
+# 用户看到「下载与校验完成」却因最后一步占用失败。递增退避约覆盖 15 秒扫描窗口。
+_REPLACE_RETRY_DELAYS = (0.05, 0.10, 0.20, 0.40, 0.80, 1.00, 1.50, 2.00, 2.50, 3.00, 3.00)
 
 
 class UpdateError(RuntimeError):
@@ -153,6 +160,88 @@ def _check_digest(digest: str) -> str:
     return clean.split(":", 1)[1]
 
 
+def update_file_path(release: dict, dest_dir) -> Path:
+    """返回某个 Release 在更新缓存中的固定安装程序路径（不创建目录）。"""
+    latest = str((release or {}).get("latest") or "latest").strip().lstrip("vV")
+    safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", latest) or "latest"
+    return Path(dest_dir) / f"Buzhi-Layout-Studio-Setup-v{safe_version}.exe"
+
+
+def _file_matches_download(path: Path, expected_size: int, expected_hash: str) -> bool:
+    """只读核对已落盘文件；用于复用已下载的安装包，避免再次下载/覆盖占用文件。"""
+    try:
+        if not path.is_file() or (expected_size and path.stat().st_size != expected_size):
+            return False
+        hasher = hashlib.sha256()
+        with open(path, "rb") as handle:
+            while True:
+                block = handle.read(256 * 1024)
+                if not block:
+                    break
+                hasher.update(block)
+        return hasher.hexdigest().lower() == expected_hash
+    except OSError:
+        return False
+
+
+def _is_temporary_replace_error(exc: BaseException) -> bool:
+    """仅对 Windows 短暂共享占用/拒绝访问重试；坏路径、磁盘满等不空等。"""
+    if isinstance(exc, PermissionError):
+        return True
+    if getattr(exc, "winerror", None) in (5, 32, 33):
+        return True
+    return getattr(exc, "errno", None) in (errno.EACCES, errno.EPERM, errno.EBUSY)
+
+
+def _publish_download(part_path: Path, final_path: Path, expected_size: int, expected_hash: str,
+                      *, cancel: threading.Event | None = None, log_root: Path | None = None) -> Path:
+    """把已校验的临时文件发布为最终安装包；遇到短暂占用时退避重试。
+
+    先复用已经存在且哈希完全一致的最终文件。需要改名时重试 PermissionError/WinError
+    共享占用，每轮之间允许用户取消；全部失败则记录实际错误并报告可操作的中文原因。
+    """
+    if _file_matches_download(final_path, expected_size, expected_hash):
+        try:
+            part_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return final_path
+    delays = tuple(_REPLACE_RETRY_DELAYS)
+    last_exc: OSError | None = None
+    for attempt in range(len(delays) + 1):
+        if cancel is not None and cancel.is_set():
+            raise UpdateCancelled("已取消下载。")
+        try:
+            os.replace(part_path, final_path)
+            return final_path
+        except OSError as exc:
+            if not _is_temporary_replace_error(exc):
+                raise
+            last_exc = exc
+            if attempt >= len(delays):
+                break
+            # 另一个窗口/进程可能已成功写入同一个经过验证的版本，直接复用它。
+            if _file_matches_download(final_path, expected_size, expected_hash):
+                try:
+                    part_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                return final_path
+            try:
+                time.sleep(float(delays[attempt]))
+            except Exception:
+                # 测试或极旧环境下 sleep 被替换成异常也不能丢掉原始权限错误。
+                break
+    detail = str(last_exc) if last_exc is not None else "未知占用错误"
+    if log_root is not None:
+        append_update_log(log_root, f"保存更新包失败（已重试{len(delays)}次）：{detail}")
+    raise UpdateError(
+        "更新包已下载并通过 SHA-256 校验，但 Windows 暂时拒绝保存到更新缓存"
+        "（文件被安全扫描、索引或其它程序占用）。已自动重试仍未成功；"
+        "请稍等几秒再点「立即更新」，不要删除用户数据。" + f"（{detail}）"
+    ) from last_exc
+
+
 def download_update(
     release: dict,
     dest_dir,
@@ -162,7 +251,11 @@ def download_update(
     timeout: float = 45.0,
     chunk_size: int = 256 * 1024,
 ) -> Path:
-    """下载 Windows 单文件 EXE，核对大小与 GitHub 提供的 SHA-256 后再落盘。"""
+    """下载 Windows 单文件 EXE，核对大小与 SHA-256 后可靠发布到更新缓存。
+
+    v1.6.5：已存在且校验相同的文件直接复用；下载使用唯一临时文件，最后改名遇到
+    Windows 短暂占用会退避重试，不再一次 WinError 5 就宣告更新失败。
+    """
     asset = release.get("asset") if isinstance(release, dict) else None
     if not isinstance(asset, dict) or not asset.get("url"):
         raise UpdateError("这个 Release 里没有找到 Windows EXE，请稍后再试或打开发布页。")
@@ -173,18 +266,20 @@ def download_update(
         raise UpdateError("更新下载地址不是受信任的 GitHub HTTPS 地址。")
     expected_hash = _check_digest(asset.get("digest", ""))
     expected_size = int(asset.get("size") or 0)
-    latest = str(release.get("latest") or "latest").strip().lstrip("vV")
-    safe_version = re.sub(r"[^0-9A-Za-z._-]", "_", latest) or "latest"
     folder = Path(dest_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    final_path = folder / f"Buzhi-Layout-Studio-Setup-v{safe_version}.exe"
-    part_path = final_path.with_name(final_path.name + ".part")
-    try:
-        if part_path.exists():
-            part_path.unlink()
-    except OSError as exc:
-        raise UpdateError(f"无法写入更新目录：{exc}") from exc
-
+    final_path = update_file_path(release, folder)
+    # 上次已经完整下载但改名/安装未完成时，不重复消耗流量，也不去移动被占用的文件。
+    if _file_matches_download(final_path, expected_size, expected_hash):
+        try:
+            if progress is not None:
+                size = final_path.stat().st_size
+                progress(size, size)
+        except OSError:
+            pass
+        return final_path
+    # 每次下载使用独立临时名，旧版本残留的 .part 即使仍被扫描也不会挡住新尝试。
+    part_path = final_path.with_name(f"{final_path.name}.{os.getpid()}-{uuid.uuid4().hex[:10]}.part")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     received = 0
     hasher = hashlib.sha256()
@@ -216,9 +311,10 @@ def download_update(
             raise UpdateError("下载的文件不完整，已丢弃。")
         if hasher.hexdigest().lower() != expected_hash:
             raise UpdateError("更新文件 SHA-256 校验失败，已丢弃下载，旧版本未改动。")
-        os.replace(part_path, final_path)
+        published = _publish_download(part_path, final_path, expected_size, expected_hash,
+                                      cancel=cancel, log_root=folder.parent)
         succeeded = True
-        return final_path
+        return published
     except UpdateCancelled:
         raise
     except UpdateError:
@@ -233,16 +329,27 @@ def download_update(
                 pass
 
 
-def cleanup_update_files(data_dir, attempts: int = 1, delay: float = 0.0) -> list[str]:
-    """删除 ``用户数据/更新`` 里的旧下载/半截文件，只保留排错日志。"""
+def cleanup_update_files(data_dir, attempts: int = 1, delay: float = 0.0, keep=None) -> list[str]:
+    """删除 ``用户数据/更新`` 里的旧下载/半截文件，只保留排错日志和 ``keep`` 指定文件。
+
+    ``keep`` 可传一个路径或名称集合。重试更新时应保留当前版本已校验的最终安装包；
+    发布函数会再次校验哈希，命中则直接复用，避免删掉刚下载成功的文件。
+    """
     folder = Path(data_dir) / UPDATE_DIR_NAME
     if not folder.is_dir():
         return []
+    if keep is None:
+        keep_items = ()
+    elif isinstance(keep, (str, os.PathLike)):
+        keep_items = (keep,)
+    else:
+        keep_items = tuple(keep)
+    keep_names = {Path(item).name for item in keep_items}
     leftover: list[Path] = []
     for attempt in range(max(1, int(attempts))):
         leftover = []
         for item in list(folder.iterdir()):
-            if item.name == UPDATE_LOG_NAME:
+            if item.name == UPDATE_LOG_NAME or item.name in keep_names:
                 continue
             try:
                 if item.is_dir() and not item.is_symlink():

@@ -933,7 +933,8 @@ class SettingsDialog(QDialog):
             return
         update_dir = self._update_data_dir / U.UPDATE_DIR_NAME
         try:
-            U.cleanup_update_files(self._update_data_dir)
+            # 清理其它残留，但保留当前版本已经校验的成品，重试时可直接复用。
+            U.cleanup_update_files(self._update_data_dir, keep=U.update_file_path(release, update_dir))
         except OSError:
             pass
         self._active_update_dir = update_dir
@@ -968,7 +969,10 @@ class SettingsDialog(QDialog):
             percent = max(0, min(100, int(received * 100 / total)))
             self.update_progress.setRange(0, 100)
             self.update_progress.setValue(percent)
-            self._set_update_status(f"正在下载更新… {percent}%", "busy")
+            if received >= total:
+                self._set_update_status("下载完成，正在校验并保存更新程序；如被安全扫描短暂占用会自动重试…", "busy")
+            else:
+                self._set_update_status(f"正在下载更新… {percent}%", "busy")
         else:
             self.update_progress.setRange(0, 0)
             self._set_update_status("正在下载更新…", "busy")
@@ -988,7 +992,7 @@ class SettingsDialog(QDialog):
 
     def _on_download_failed(self, message: str) -> None:
         self._restore_after_download()
-        self._set_update_status("下载失败：" + (message or "请稍后再试。"), "error")
+        self._set_update_status("更新失败：" + (message or "请稍后再试。"), "error")
 
     def _on_download_cancelled(self) -> None:
         self._restore_after_download()

@@ -387,7 +387,7 @@ class UpdateDialogTests(unittest.TestCase):
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
         with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)) as picker:
             dialog.install_update_button.click()
-            self.assertTrue(self.wait_until(lambda: "下载失败" in dialog.update_status.text()))
+            self.assertTrue(self.wait_until(lambda: "更新失败" in dialog.update_status.text()))
         self.assertEqual(picker.call_count, 0)
         self.assertIn("模拟校验失败", dialog.update_status.text())
         self.assertTrue(dialog.check_update_button.isEnabled())
