@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.6.7
+
+- 修复从 v1.6.5/v1.6.6 更新重启后弹出 PyInstaller `Failed to load Python DLL …_MEI…\python312.dll`：旧更新器把自身 onefile 私有 `_PYI_ARCHIVE_FILE`/`_PYI_APPLICATION_HOME_DIR`/`_PYI_PARENT_PROCESS_LEVEL` 等传给安装程序，新 EXE 在同路径被误认成旧 worker，跳过解压并加载已删除的旧临时目录 DLL。安装包及已安装文件正确，用户工程不受影响
+- 更新器 `clean_child_environment` 在派生安装进程/重启进程时剔除全部 `_PYI_*`、`_MEIPASS*` 并设置官方 `PYINSTALLER_RESET_ENVIRONMENT=1`，不修改旧进程环境；已有的 v1.6.6 更新到本版也会成功
+- Inno `[Run]` 不再直接启动 onefile，而是经隐藏启动器 `launch-clean.cmd` 清除安装程序可能从旧更新器继承的私有标记并重置后再启动新版；桌面/开始菜单直接打开正常
+- 回归测试216项全部通过（新增test_v167.py 4项，含真实cmd.exe环境清理、模拟污染环境复现旧故障及重置启动验证）；重新打包安装版与单文件便携版。已遇到弹窗的用户点确定后重新打开现有v1.6.6即可，数据不需处理
+
 ## 1.6.6
 
 - 属性滚轮焦点规则覆盖多行长文本框：标题/正文等 CommitTextEdit 只有先点击进入文本域（或点它自己的细滚动条）才允许滚轮滚内部文字；未聚焦时指针悬停在文字或内部滚动条上都只滚外层属性面板，不改文字、不截走滚轮，点回画布失焦后恢复。滑杆/数字框/下拉框旧规则不变

@@ -65,6 +65,9 @@ Source: "..\资源\app_icon.ico"; DestDir: "{app}"; DestName: "布置工坊.ico"
 Source: "..\README.md"; DestDir: "{app}"; DestName: "使用说明.md"; Flags: ignoreversion
 Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+; v1.6.7：从旧的 onefile 更新器启动时，安装程序会继承旧进程的 _PYI_* 标记。
+; 自动重启不直接运行 EXE，而由这个 ASCII 启动器清除标记并用官方 RESET=1 启动。
+Source: "launch-clean.cmd"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\布置工坊"; Filename: "{app}\布置工坊.exe"; IconFilename: "{app}\布置工坊.ico"; IconIndex: 0
@@ -72,7 +75,8 @@ Name: "{group}\卸载 布置工坊"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\布置工坊"; Filename: "{app}\布置工坊.exe"; IconFilename: "{app}\布置工坊.ico"; IconIndex: 0; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\布置工坊.exe"; Description: "立即运行 布置工坊"; Flags: nowait postinstall
+; 不直接 Filename: "{app}\布置工坊.exe"：旧版更新器污染的环境会让新 onefile 跳过解压。
+Filename: "{sys}\cmd.exe"; Parameters: "/d /c """"{app}\launch-clean.cmd"" ""{app}\布置工坊.exe"""""; Description: "立即运行 布置工坊"; Flags: runhidden nowait postinstall
 
 [UninstallDelete]
 ; v1.6.2 起彻底卸载：程序自带的用户数据（工程 / 备份 / 导出 / 设置 / 模板 / 更新缓存）一并永久删除，不留残留。

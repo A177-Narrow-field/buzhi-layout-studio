@@ -388,10 +388,35 @@ def _detached_flags() -> int:
     return 0
 
 
+def clean_child_environment(base=None) -> dict[str, str]:
+    """返回不携带 PyInstaller onefile 私有父进程标记的启动环境。
+
+    v1.6.7：安装版/便携版都是 PyInstaller 6.22 onefile。旧进程若直接把自己的
+    os.environ 交给安装程序，安装程序再启动**同路径**的新 EXE，新 bootloader 会把
+    继承的 `_PYI_ARCHIVE_FILE` 当成“自己还是旧 EXE 的 worker”，跳过解压并去旧
+    进程已删除的 `_MEI…` 目录加载 python312.dll，弹出 Failed to load Python DLL。
+    派生独立安装进程/重启进程时必须剥掉这些私有标记，并用 PyInstaller 官方开关
+    `PYINSTALLER_RESET_ENVIRONMENT=1` 强制新进程按顶层实例重新初始化环境。
+    """
+    source = os.environ if base is None else base
+    env: dict[str, str] = {}
+    for key, value in source.items():
+        upper = str(key).upper()
+        if upper.startswith("_PYI_") or upper.startswith("_MEIPASS"):
+            continue
+        # 不沿用调用者可能残留的 0/空值，由本次派生明确要求重置。
+        if upper == "PYINSTALLER_RESET_ENVIRONMENT":
+            continue
+        env[str(key)] = str(value)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def _spawn_detached(args: list[str], cwd: str):
     return subprocess.Popen(
         args,
         cwd=cwd,
+        env=clean_child_environment(),
         close_fds=True,
         creationflags=_detached_flags(),
         stdin=subprocess.DEVNULL,
