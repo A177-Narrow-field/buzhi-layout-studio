@@ -150,10 +150,11 @@ class ImageRenderTests(unittest.TestCase):
         vanilla = next(doc for _e, doc in self.examples if doc["meta"]["name"] == "原版灰 · 工作台与背包")
         img = DocumentRenderer.render_to_image(vanilla, 1.0, pixel=True)
         color = lambda x, y: img.pixelColor(x, y).name()
-        self.assertEqual((color(300, 41), color(300, 42), color(300, 43), color(300, 44)), ("#ffffff", "#ffffff", "#c6c6c6", "#c6c6c6"))
-        self.assertEqual((color(300, 324), color(300, 325), color(300, 326)), ("#c6c6c6", "#555555", "#555555"))
-        self.assertEqual((color(222, 100), color(223, 100), color(224, 100)), ("#ffffff", "#ffffff", "#c6c6c6"))
-        self.assertEqual((color(380, 56), color(380, 57), color(380, 58), color(380, 72), color(380, 73), color(380, 74)), ("#ffffff", "#ffffff", "#c6c6c6", "#555555", "#555555", "#c6c6c6"))
+        self.assertEqual([color(300, y) for y in range(41, 46)], ["#000000", "#ffffff", "#ffffff", "#c6c6c6", "#c6c6c6"])
+        self.assertEqual([color(300, y) for y in range(323, 328)], ["#c6c6c6", "#555555", "#555555", "#000000", "#293b2e"])
+        self.assertEqual([color(x, 100) for x in range(222, 226)], ["#000000", "#ffffff", "#ffffff", "#c6c6c6"])
+        self.assertEqual([color(380, y) for y in (56, 57, 58, 59, 70, 71, 72, 73)],
+                         ["#000000", "#ffffff", "#ffffff", "#c6c6c6", "#c6c6c6", "#555555", "#555555", "#000000"])
         # 空白合成格第 2 行第 2 列 (257,133) 18×18：上/左暗 #373737，中心 #8B8B8B，下/右白。
         self.assertEqual((color(260, 133), color(260, 134), color(260, 135)), ("#373737", "#373737", "#8b8b8b"))
         self.assertEqual((color(257, 138), color(258, 138), color(259, 138)), ("#373737", "#373737", "#8b8b8b"))
@@ -163,6 +164,7 @@ class ImageRenderTests(unittest.TestCase):
         self.assertGreater(svg.count('fill="#373737"'), 0)
         self.assertGreater(svg.count('fill="#555555"'), 0)
         self.assertIn("bevelclip", svg)
+        self.assertGreater(svg.count('fill="#000000"'), 0)
         # 普通导出仍保留抗锯齿柔和样子，不能把默认风格替换成硬边。
         smooth = DocumentRenderer.render_to_image(vanilla, 1.0)
         self.assertNotEqual(bytes(img.constBits()), bytes(smooth.constBits()))

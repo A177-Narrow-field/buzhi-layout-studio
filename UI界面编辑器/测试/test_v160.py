@@ -32,7 +32,7 @@ def make_doc(node):
 class DefaultsV160Tests(unittest.TestCase):
     def test_blank_document_is_16_9_and_styles_default_to_square(self):
         doc = M.create_blank_document()
-        self.assertEqual((doc["screen"]["width"], doc["screen"]["height"]), (960, 540))
+        self.assertEqual((doc["screen"]["width"], doc["screen"]["height"]), (1920, 1080))
         self.assertEqual(doc["screen"]["width"] * 9, doc["screen"]["height"] * 16)
         for node_type in ("panel", "button", "slot", "image", "progress", "slider", "shape"):
             node = C.create_node(node_type)
@@ -57,7 +57,7 @@ class DefaultsV160Tests(unittest.TestCase):
         self.assertTrue(base["style"]["knob"])
         mc = MOD.build_item("mc_slider")[0]
         self.assertEqual((mc["type"], mc["frame"]["width"], mc["frame"]["height"], mc["props"]["value"]), ("slider", 200, 44, 60))
-        self.assertEqual((mc["style"]["bevel"], mc["style"]["bevelStyle"], mc["style"]["fill"], mc["style"]["knob"]), (True, "raised", "#a8a8a8", "#c6c6c6"))
+        self.assertEqual((mc["style"]["bevel"], mc["style"]["bevelStyle"], mc["style"]["fill"], mc["style"]["knob"]), (True, "recessed", "#a8a8a8", "#c6c6c6"))
         self.assertEqual(mc["props"]["labelColor"], "#f2f2f2")
         bar = MOD.build_item("lite_inset_bar")[0]
         self.assertEqual((bar["type"], bar["style"]["track"], bar["style"]["fill"], bar["style"]["bevel"], bar["style"]["bevelStyle"]), ("progress", "#000000", "#3b3b3b", True, "recessed"))
@@ -125,7 +125,7 @@ class RenderV160Tests(unittest.TestCase):
         svg = DocumentRenderer.export_svg(make_doc(high))
         ET.fromstring(svg)
         self.assertIn("<linearGradient", svg)
-        self.assertIn('fill="#effff8"', svg)
+        self.assertIn('fill="#a7ead6"', svg)
         for item_id in ("base_slider", "mc_slider"):
             with self.subTest(label_above_track=item_id):
                 node = MOD.build_item(item_id)[0]
@@ -137,25 +137,29 @@ class RenderV160Tests(unittest.TestCase):
                 m = re.match(r"M([\d.]+),([\d.]+)", track.attrib["d"])
                 self.assertIsNotNone(m)
                 self.assertLess(float(text.attrib["y"]), float(m.group(2)))
-        raised = ("mc_panel", "mc_button", "mc_slider", "lite_stone_button")
+        raised = ("mc_panel", "mc_button", "lite_stone_button")
         for item_id in raised:
             with self.subTest(item=item_id):
                 node = MOD.build_item(item_id)[0]
-                if item_id == "mc_slider":
-                    node["props"].update({"showLabel": False, "showValue": False})
                 node["frame"].update({"x": 100, "y": 100})
                 w, h = node["frame"]["width"], node["frame"]["height"]
                 img = DocumentRenderer.render_to_image(make_doc(node), 1.0, background=False, pixel=True)
                 color = lambda x, y: img.pixelColor(x, y).name()
-                top = [color(115, 100 + y) for y in range(4)]
-                left = [color(100 + x, 100 + h // 4) for x in range(4)]
-                bottom = [color(115, 100 + h - 1 - y) for y in range(4)]
-                right = [color(100 + w - 1 - y, 100 + h // 4) for y in range(4)]
-                self.assertEqual(top[:2], ["#ffffff", "#ffffff"], item_id + " top")
-                self.assertEqual(left[:2], ["#ffffff", "#ffffff"], item_id + " left")
-                self.assertEqual(bottom[:2], ["#555555", "#555555"], item_id + " bottom")
-                self.assertEqual(right[:2], ["#555555", "#555555"], item_id + " right")
-                self.assertTrue(all(c not in ("#ffffff", "#000000") for c in (top[2], left[2], bottom[2], right[2])), item_id + " bands must be exactly 2px")
+                border = int(node["style"]["borderWidth"])
+                top = [color(115, 100 + y) for y in range(border + 3)]
+                left = [color(100 + x, 100 + h // 4) for x in range(border + 3)]
+                bottom = [color(115, 100 + h - 1 - y) for y in range(border + 3)]
+                right = [color(100 + w - 1 - y, 100 + h // 4) for y in range(border + 3)]
+                border_color = node["style"]["border"]
+                self.assertEqual(top[:border], [border_color] * border, item_id + " top border")
+                self.assertEqual(left[:border], [border_color] * border, item_id + " left border")
+                self.assertEqual(bottom[:border], [border_color] * border, item_id + " bottom border")
+                self.assertEqual(right[:border], [border_color] * border, item_id + " right border")
+                self.assertEqual(top[border:border + 2], ["#ffffff", "#ffffff"], item_id + " top")
+                self.assertEqual(left[border:border + 2], ["#ffffff", "#ffffff"], item_id + " left")
+                self.assertEqual(bottom[border:border + 2], ["#555555", "#555555"], item_id + " bottom")
+                self.assertEqual(right[border:border + 2], ["#555555", "#555555"], item_id + " right")
+                self.assertTrue(all(c not in ("#ffffff", "#000000") for c in (top[border + 2], left[border + 2], bottom[border + 2], right[border + 2])), item_id + " bands must be exactly 2px")
         for item_id, fill in (("mc_slot", "#8b8b8b"), ("lite_inset_bar", "#3b3b3b")):
             with self.subTest(item=item_id):
                 node = MOD.build_item(item_id)[0]
@@ -217,7 +221,7 @@ class GuiV160Tests(unittest.TestCase):
         self.pump(4)
         self.assertEqual(len(self.win.store.doc["nodes"]), 0)
         self.assertEqual(self.win.store.save_status, "new")
-        self.assertEqual((self.win.store.doc["screen"]["width"], self.win.store.doc["screen"]["height"]), (960, 540))
+        self.assertEqual((self.win.store.doc["screen"]["width"], self.win.store.doc["screen"]["height"]), (1920, 1080))
         self.assertEqual(self.storage.list_examples()[0]["title"], "原版灰 · 工作台与背包")
 
     def test_wheel_zooms_without_ctrl_around_pointer(self):
@@ -257,7 +261,8 @@ class GuiV160Tests(unittest.TestCase):
         self.assertGreater(canvas._march_phase, 0)
         region = canvas._march_region()
         self.assertIsNotNone(region)
-        self.assertLess(region.width() * region.height(), canvas.width() * canvas.height())
+        bounds = region.boundingRect()
+        self.assertLess(bounds.width() * bounds.height(), canvas.width() * canvas.height())
         canvas._march_timer.stop()
         canvas._march_phase = 0
         canvas.update()
@@ -320,7 +325,7 @@ class GuiV160Tests(unittest.TestCase):
         self.assertAlmostEqual(handle.y(), expected.y(), places=2)
         self.win.inspector.set_mode("full")
         self.pump(4)
-        self.assertTrue(self.binding("node", "style.knob", "color").hex_edit.text().lower().startswith("#effff8"))
+        self.assertTrue(self.binding("node", "style.knob", "color").hex_edit.text().lower().startswith("#a7ead6"))
         self.assertIsNotNone(self.binding("node", "style.track", "color"))
         self.assertIsNotNone(self.binding("node", "props.label", "line"))
         doc = M.create_blank_document()

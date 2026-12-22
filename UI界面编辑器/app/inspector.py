@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import copy
 
-from PySide6.QtCore import QByteArray, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QButtonGroup, QComboBox,
+                               QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                               QScrollArea, QScrollBar, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
 from . import catalog as C
 from . import icons
@@ -198,6 +198,39 @@ class Inspector(QWidget):
             self._built_selection = list(self.store.selection)
             current_node = self.store.node(self.current_id) if self.current_id else None
             self._built_grid_present = bool(current_node and M.get_slot_grid(current_node))
+        self._install_wheel_guards()
+
+    def _install_wheel_guards(self) -> None:
+        for widget in self.content.findChildren(QWidget):
+            if isinstance(widget, QScrollBar):
+                continue
+            if isinstance(widget, (QAbstractSlider, QAbstractSpinBox)):
+                widget.installEventFilter(self)
+                if isinstance(widget, QAbstractSpinBox) and widget.lineEdit() is not None:
+                    widget.lineEdit().installEventFilter(self)
+            elif isinstance(widget, QComboBox):
+                widget.installEventFilter(self)
+                view = widget.view()
+                view.installEventFilter(self)
+                view.viewport().installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Wheel:
+            angle = event.angleDelta().y()
+            pixels = event.pixelDelta().y()
+            if pixels:
+                delta = pixels
+            elif angle:
+                lines = max(1, QApplication.wheelScrollLines())
+                delta = angle / 120.0 * lines * max(1, self.scroll.verticalScrollBar().singleStep())
+            else:
+                delta = 0
+            bar = self.scroll.verticalScrollBar()
+            if delta:
+                bar.setValue(bar.value() - round(delta))
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
 
     def _section(self, title: str) -> None:
         self.content_layout.addSpacing(4)
@@ -742,7 +775,7 @@ class Inspector(QWidget):
             units.append(unit)
         self._add(self._row(units, spacing=5))
         rotation = UnitInput("旋转", node.get("rotation", 0), -360, 360, 1, 0, parent=self.content)
-        rotation.setToolTip("旋转角度（度）：正数顺时针，负数逆时针")
+        rotation.setToolTip("旋转角度（度）：正数顺时针，负数逆时针；也可在画布上拖动四个角点外侧的旋转区")
         rotation.valueChanged.connect(lambda val: self._live("node", "rotation", float(val), reason="geometry", label="旋转模块") if not self._updating else None)
         rotation.editingDone.connect(self.store.finish_edit)
         self._bind(rotation, "node", "rotation", "unit")
@@ -855,39 +888,35 @@ class Inspector(QWidget):
         if node_type == "panel":
             self._add(make_field("标题", self._line("node", "props.title", "例如：旅者行囊", max_length=80), self.content))
             self._add(make_field("副标题", self._line("node", "props.subtitle", "可选：一句简短说明 / 英文小字", max_length=140), self.content))
+            self._add(make_field("小符号（可留空）", self._line("node", "props.icon", "★  ◆  !", max_length=12), self.content))
             self._add(self._row([
-                make_field("小符号（可留空）", self._line("node", "props.icon", "★  ◆  !", max_length=12), self.content),
-                make_field("标题 / 副标题字号", self._row([
-                    self._number("node", "props.titleSize", 6, 300, 1, 0),
-                    self._number("node", "props.subtitleSize", 6, 200, 1, 0),
-                ], spacing=4), self.content),
-            ], weights=[1, 1]))
-            self._add(self._row([
-                make_field("标题对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["panel"], label="修改标题对齐"), self.content),
                 make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
+                make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
             ]))
-            self._add(make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content))
-            self._add(self._toggle_row("显示标题区", "node", "props.showHeader"))
-            self._add(self._toggle_row("标题下方画分隔线", "node", "props.divider"))
+            self._add(make_field("标题 / 副标题字号", self._row([
+                self._number("node", "props.titleSize", 6, 300, 1, 0),
+                self._number("node", "props.subtitleSize", 6, 200, 1, 0),
+            ], spacing=4), self.content))
+            self._add(make_field("标题对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["panel"], label="修改标题对齐"), self.content))
             self._add(make_field("标题颜色", self._color("node", "props.titleColor"), self.content))
             self._add(make_field("副标题颜色", self._color("node", "props.subtitleColor"), self.content))
+            self._add(self._toggle_row("显示标题区", "node", "props.showHeader"))
+            self._add(self._toggle_row("标题下方画分隔线", "node", "props.divider"))
             self._add(make_field("分隔线颜色", self._color("node", "props.dividerColor"), self.content))
 
         elif node_type == "button":
             self._add(make_field("按钮文字", self._line("node", "props.label", "按钮上显示的文字", max_length=60), self.content))
+            self._add(make_field("图标符号（可留空）", self._line("node", "props.icon", "→  ▶  ★", max_length=12), self.content))
             self._add(make_field("按键提示（右侧键帽；只做标注，可留空）", self._line("node", "props.hotkey", "例如：E / Enter / Esc", max_length=24, label="修改按键提示"), self.content))
             self._add(self._row([
-                make_field("图标符号（可留空）", self._line("node", "props.icon", "→  ▶  ★", max_length=12), self.content),
-                make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
-            ]))
-            self._add(self._row([
-                make_field("文字对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["button"], label="修改文字对齐"), self.content),
+                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
                 make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
             ]))
             self._add(self._row([
-                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
+                make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
                 make_field("字距", self._number("node", "props.letterSpacing", -10, 100, 0.5, 1), self.content),
             ]))
+            self._add(make_field("文字对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["button"], label="修改文字对齐"), self.content))
             self._add(make_field("文字颜色", self._color("node", "props.textColor"), self.content))
             self._add(make_field("动作 / 命令名（给程序看；本工具不执行）", self._line("node", "props.action", "例如：save_point / open_settings", max_length=80, label="修改动作语义"), self.content))
             self._add(make_field("悬停提示 / 补充说明", self._line("node", "props.tooltip", "可留空", max_length=200), self.content))
@@ -895,17 +924,17 @@ class Inspector(QWidget):
         elif node_type == "label":
             self._add(make_field("文字内容（支持换行）", self._textarea("node", "props.text", 78, "在这里输入文字…"), self.content))
             self._add(self._row([
-                make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
+                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
                 make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
             ]))
-            self._add(make_field("水平对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["label"], label="修改水平对齐"), self.content))
-            self._add(make_field("垂直对齐", self._segmented("node", "props.valign", C.VALIGN_CHOICES, label="修改垂直对齐"), self.content))
             self._add(self._row([
-                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
+                make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
                 make_field("行高（倍）", self._number("node", "props.lineHeight", 0.6, 4, 0.05, 2), self.content),
             ]))
             self._add(make_field("字距", self._number("node", "props.letterSpacing", -10, 100, 0.5, 1), self.content))
             self._add(self._toggle_row("斜体", "node", "props.italic"))
+            self._add(make_field("水平对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["label"], label="修改水平对齐"), self.content))
+            self._add(make_field("垂直对齐", self._segmented("node", "props.valign", C.VALIGN_CHOICES, label="修改垂直对齐"), self.content))
             self._add(make_field("文字颜色", self._color("node", "props.color"), self.content))
 
         elif node_type == "slot":
@@ -932,14 +961,14 @@ class Inspector(QWidget):
                 make_field("数值后缀", self._line("node", "props.suffix", "%", max_length=8), self.content),
                 make_field("标签字号", self._number("node", "props.labelSize", 6, 200, 1, 0), self.content),
             ]))
-            self._add(self._toggle_row("显示标签", "node", "props.showLabel"))
-            self._add(self._toggle_row("显示数值", "node", "props.showValue"))
-            self._add(make_field("标签 / 数值颜色", self._color("node", "props.labelColor"), self.content))
             if is_slider:
                 self._add(self._row([
                     make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
                     make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
                 ]))
+            self._add(make_field("标签 / 数值颜色", self._color("node", "props.labelColor"), self.content))
+            self._add(self._toggle_row("显示标签", "node", "props.showLabel"))
+            self._add(self._toggle_row("显示数值", "node", "props.showValue"))
 
         elif node_type == "shape":
             self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
@@ -962,6 +991,8 @@ class Inspector(QWidget):
         self._add(self._row([x, y, w, h], spacing=5))
         self._hint("X / Y 为模块左上角到画布左上角的距离；W / H 为宽高，单位 px。")
         self._add(make_field("旋转角度（正数顺时针）", self._number("node", "rotation", -360, 360, 1, 0, "", "°"), self.content))
+        if C.STYLE_CONFIG[node["type"]].get("padding"):
+            self._add(make_field("内边距（标题距面板边缘）", self._number("node", "style.padding", 0, 200, 1, 0, "", " px"), self.content))
         self._add(self._toggle_row("锁定宽高比", "node", "lockAspect", "缩放或修改宽高时保持当前比例；适合物品格与图片。"))
 
         align_row = QWidget(self.content)
@@ -1349,8 +1380,6 @@ class Inspector(QWidget):
                     self.sync_values()
 
             gradient_toggle.toggled.connect(toggle_gradient)
-        if cfg.get("padding"):
-            self._add(make_field("内边距（标题距面板边缘）", self._number("node", "style.padding", 0, 200, 1, 0, "", " px"), self.content))
         if cfg.get("border"):
             border_control = self._color("node", "style.border")
             width_control = self._number("node", "style.borderWidth", 0, 24, 0.5, 1)
@@ -1359,9 +1388,9 @@ class Inspector(QWidget):
             is_vector_shape = node_type in ("shape", "image") and node["props"].get("shape", "rect") != "rect"
             if not is_vector_shape:
                 corner_control = self._segmented("node", "style.corner", C.CORNER_CHOICES, label="修改边角样式")
-                radius_control = self._number("node", "style.radius", 0, 400, 1, 0, "", " px")
+                radius_control = self._number("node", "style.radius", 0, 1000000, 1, 1, "", " px")
                 self._pair("边角样式", corner_control, "圆角 / 切角大小（直角忽略）", radius_control)
-                self._hint("边角共三种：直角（四边完全方正，忽略大小）、圆角（按大小变圆）、切角（按大小斜切）。旧工程的圆角/切角大小为 0 时也是直角外观。")
+                self._hint("圆角、切角会随数值一直加深，到短边一半时达到几何极限：圆角成为胶囊/圆形，切角成为最窄的菱形/六边形。超过极限仍保持极限形状。")
         if cfg.get("bevel"):
             self._add(self._toggle_row("凸起边线（像游戏物品槽位）", "node", "style.bevel"))
             self._add(make_field("边线风格（原版 MC 用「凸起 / 凹入」+「直角」）",

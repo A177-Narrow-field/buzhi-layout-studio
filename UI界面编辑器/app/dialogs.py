@@ -18,6 +18,7 @@ from . import catalog as C
 from . import icons
 from . import model as M
 from . import theme
+from . import uninstaller as UN
 from . import updater as U
 from .painting import DocumentRenderer
 from .storage import Storage
@@ -653,7 +654,8 @@ class SettingsDialog(QDialog):
     ]
 
     def __init__(self, settings: dict | None = None, parent=None, *, checker=None, downloader=None,
-                 installer=None, can_self_update=None, quit_callback=None, data_dir=None):
+                 installer=None, can_self_update=None, quit_callback=None, data_dir=None,
+                 uninstaller_finder=None, uninstaller_launcher=None, uninstall_confirm=None):
         super().__init__(parent)
         self.setObjectName("appDialog")
         self.setWindowTitle("软件总设置 · 布置工坊")
@@ -708,6 +710,14 @@ class SettingsDialog(QDialog):
             storage = getattr(parent, "storage", None)
             data_dir = getattr(storage, "data_dir", None) or (Path(__file__).resolve().parent.parent / "用户数据")
         self._update_data_dir = Path(data_dir)
+        self._uninstaller_finder = uninstaller_finder or UN.find_uninstaller
+        self._uninstaller_launcher = uninstaller_launcher or UN.launch_uninstaller
+        self._uninstall_confirm = uninstall_confirm
+        self._uninstalling = False
+        try:
+            self._uninstaller_path = self._uninstaller_finder()
+        except Exception:
+            self._uninstaller_path = None
         self._available_update: dict | None = None
         self._check_task: _UpdateTask | None = None
         self._download_task: _UpdateTask | None = None
@@ -729,7 +739,7 @@ class SettingsDialog(QDialog):
         update_texts.setSpacing(3)
         self.update_title_label = QLabel(f"布置工坊 v{APP_VERSION}", update_card)
         self.update_title_label.setObjectName("settingsRowTitle")
-        update_desc = QLabel("检查 GitHub Releases 上的最新版本。点下载后手动选择保存位置，安装程序会留在那里；安装时可选择程序与用户数据的文件夹。", update_card)
+        update_desc = QLabel("检查 GitHub Releases 上的最新版本。发现新版后点一次「立即更新」：自动下载到软件自己的更新缓存、核对 SHA-256、直接静默安装并重启到新版，不用选保存位置，也不进入安装向导。更新前会先保存工程和草稿。", update_card)
         update_desc.setObjectName("settingsRowDesc")
         update_desc.setWordWrap(True)
         update_texts.addWidget(self.update_title_label)
@@ -770,7 +780,7 @@ class SettingsDialog(QDialog):
         self.open_release_button.clicked.connect(self.open_release_page)
         self.open_release_button.hide()
         update_actions.addWidget(self.open_release_button)
-        self.install_update_button = QPushButton("下载并安装更新", update_card)
+        self.install_update_button = QPushButton("立即更新", update_card)
         self.install_update_button.setObjectName("primaryButton")
         self.install_update_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.install_update_button.clicked.connect(self.install_available_update)
@@ -792,6 +802,13 @@ class SettingsDialog(QDialog):
         self.reset_button.setToolTip("把三项偏好恢复为默认（显示网格、启用吸附、自动保存草稿），再点「保存设置」生效。")
         self.reset_button.clicked.connect(self.reset_defaults)
         footer.addWidget(self.reset_button)
+        self.uninstall_button = QPushButton("卸载布置工坊", self)
+        self.uninstall_button.setObjectName("dangerButton")
+        self.uninstall_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.uninstall_button.setToolTip("卸载已安装的布置工坊：关闭软件、移除程序与快捷方式；工程、设置和导出保留在用户数据文件夹。")
+        self.uninstall_button.clicked.connect(self.uninstall_software)
+        self.uninstall_button.setVisible(self._uninstaller_path is not None and Path(self._uninstaller_path).is_file())
+        footer.addWidget(self.uninstall_button)
         footer.addStretch(1)
         self.cancel_button = QPushButton("取消", self)
         self.cancel_button.setObjectName("subtleButton")
@@ -813,20 +830,6 @@ class SettingsDialog(QDialog):
             switch.setChecked(key != "show_grid")
 
     # ------------------------------------------------------------------ 版本更新
-    def choose_update_download_location(self) -> Path | None:
-        """每次点下载时弹出原生文件夹选择框；取消返回 None，不创建目录、不下载。"""
-        downloads = Path.home() / "Downloads"
-        start = downloads if downloads.is_dir() else Path.home()
-        chosen = QFileDialog.getExistingDirectory(
-            self, "选择更新下载位置", str(start), QFileDialog.Option.ShowDirsOnly)
-        if not chosen:
-            return None
-        try:
-            picked = Path(chosen).resolve()
-        except OSError:
-            return None
-        return picked if picked.is_dir() else None
-
     def _set_update_status(self, text: str, tone: str = "muted") -> None:
         colors = {"muted": "#8ea3aa", "found": "#9aefd2", "error": "#ffb08a", "busy": "#d7e5e3"}
         self.update_status.setText(text)
@@ -846,6 +849,7 @@ class SettingsDialog(QDialog):
             return
         self._available_update = None
         self._reset_update_actions()
+        self.uninstall_button.setEnabled(False)
         self.check_update_button.setEnabled(False)
         self.check_update_button.setText("正在检查…")
         self._set_update_status("正在连接 GitHub 检查最新版本…", "busy")
@@ -861,6 +865,8 @@ class SettingsDialog(QDialog):
     def _finish_check_ui(self) -> None:
         self.check_update_button.setEnabled(True)
         self.check_update_button.setText("重新检查")
+        if not self._downloading and not self._uninstalling:
+            self.uninstall_button.setEnabled(True)
 
     def _on_check_result(self, result) -> None:
         self._finish_check_ui()
@@ -876,7 +882,7 @@ class SettingsDialog(QDialog):
             self._set_update_status(f"已是最新版本 v{latest}（当前 v{current}）。", "found")
             return
         self._available_update = result
-        self._set_update_status(f"发现新版本 v{latest}（当前 v{current}）。", "found")
+        self._set_update_status(f"发现新版本 v{latest}（当前 v{current}）。点「立即更新」自动下载、校验并安装，无需选择保存位置。", "found")
         notes = str(result.get("notes") or "").strip()
         if notes:
             # 只显示纯文本：不把 Release 描述里的 HTML/Markdown 当代码执行或露出标记。
@@ -884,7 +890,7 @@ class SettingsDialog(QDialog):
             self.update_notes.show()
         self.open_release_button.show()
         if self._can_self_update:
-            self.install_update_button.setText("下载并安装更新")
+            self.install_update_button.setText("立即更新")
         else:
             self.install_update_button.setText("打开发布页下载新版")
         self.install_update_button.setEnabled(True)
@@ -912,25 +918,26 @@ class SettingsDialog(QDialog):
         release = self._available_update
         if release is None or self._downloading:
             return
-        # 手动选这次下载到哪里；取消选择就完全不开始下载。
-        chosen_dir = self.choose_update_download_location()
-        if chosen_dir is None:
-            self._set_update_status("已取消下载：没有选择保存位置，旧版本未改动。", "muted")
-            return
-        self._active_update_dir = chosen_dir
+        update_dir = self._update_data_dir / U.UPDATE_DIR_NAME
+        try:
+            U.cleanup_update_files(self._update_data_dir)
+        except OSError:
+            pass
+        self._active_update_dir = update_dir
         self._downloading = True
         self._restarting = False
         self.check_update_button.setEnabled(False)
         self.open_release_button.setEnabled(False)
         self.install_update_button.setEnabled(False)
-        self.install_update_button.setText("正在下载…")
+        self.install_update_button.setText("正在更新…")
+        self.uninstall_button.setEnabled(False)
         self.ok_button.setEnabled(False)
         self.update_progress.setRange(0, 0)
         self.update_progress.setValue(0)
         self.update_progress.show()
-        self._set_update_status("正在下载更新并校验 SHA-256…", "busy")
+        self._set_update_status("正在自动下载并校验 SHA-256… 完成后会直接安装并重启，无需任何操作。", "busy")
         task = _UpdateTask(lambda progress, cancel: self._downloader(
-            release, chosen_dir, progress=progress, cancel=cancel))
+            release, update_dir, progress=progress, cancel=cancel))
         task.progress.connect(self._on_download_progress)
         task.succeeded.connect(self._on_download_done)
         task.failed.connect(self._on_download_failed)
@@ -959,9 +966,10 @@ class SettingsDialog(QDialog):
         self.check_update_button.setEnabled(True)
         self.check_update_button.setText("重新检查")
         self.open_release_button.setEnabled(True)
+        self.uninstall_button.setEnabled(True)
         self.ok_button.setEnabled(True)
         if self._available_update is not None:
-            self.install_update_button.setText("下载并安装更新")
+            self.install_update_button.setText("立即更新")
             self.install_update_button.setEnabled(True)
             self.install_update_button.show()
 
@@ -979,7 +987,7 @@ class SettingsDialog(QDialog):
         self._downloading = False
         self.update_progress.setRange(0, 100)
         self.update_progress.setValue(100)
-        self._set_update_status("下载与校验完成，正在准备安装更新…", "found")
+        self._set_update_status("下载与校验完成，正在直接安装更新，马上自动重启到新版…", "found")
         # 重启前先让主窗口把未入库草稿/已关联工程落盘，避免更新吞掉未保存内容。
         window = self.parentWidget()
         prepare = getattr(window, "prepare_for_update", None)
@@ -999,7 +1007,53 @@ class SettingsDialog(QDialog):
             self._set_update_status("无法启动更新：" + str(exc), "error")
             return
         self._restarting = True
-        self._set_update_status("更新安装程序已启动，当前窗口将关闭。", "found")
+        self._set_update_status("已开始直接安装更新，程序会自动重启到新版。", "found")
+        try:
+            if window is not None and hasattr(window, "close"):
+                window.close()
+        finally:
+            self._quit_callback()
+
+    def uninstall_software(self) -> None:
+        if self._downloading or self._uninstalling or self._uninstaller_path is None:
+            return
+        if self._uninstall_confirm is not None:
+            confirmed = bool(self._uninstall_confirm())
+        else:
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("卸载布置工坊")
+            box.setText(
+                "确定要卸载布置工坊吗？\n\n"
+                "• 软件会先保存当前工程或草稿，然后关闭。\n"
+                "• 程序文件、卸载信息和开始菜单/桌面快捷方式会被移除，卸载后不会自动重启。\n"
+                "• 你的工程、模板、导出和设置仍会保留在下面的用户数据文件夹，需彻底清理时可手动删除：\n"
+                + str(self._update_data_dir))
+            keep_button = box.addButton("卸载并保留用户数据", QMessageBox.ButtonRole.AcceptRole)
+            cancel_button = box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(cancel_button)
+            box.setEscapeButton(cancel_button)
+            box.exec()
+            confirmed = box.clickedButton() is keep_button
+        if not confirmed:
+            return
+        window = self.parentWidget()
+        prepare = getattr(window, "prepare_for_update", None)
+        if callable(prepare):
+            try:
+                prepared = bool(prepare())
+            except Exception:
+                prepared = False
+            if not prepared:
+                QMessageBox.warning(self, "未能卸载", "当前工程或草稿没能保存，已取消卸载，软件与数据均未改动。")
+                return
+        try:
+            self._uninstaller_launcher(self._uninstaller_path)
+        except Exception as exc:
+            QMessageBox.warning(self, "无法启动卸载", str(exc))
+            return
+        self._uninstalling = True
+        self._set_update_status("卸载程序已启动，软件将关闭；你的用户数据已保留。", "found")
         try:
             if window is not None and hasattr(window, "close"):
                 window.close()
@@ -1008,7 +1062,7 @@ class SettingsDialog(QDialog):
 
     def accept(self) -> None:
         # 下载中不关闭设置，避免后台线程完成安装时用户还不知道。取消键仍可终止下载。
-        if self._downloading:
+        if self._downloading or self._uninstalling:
             return
         super().accept()
 
@@ -1021,11 +1075,13 @@ class SettingsDialog(QDialog):
 class ShortcutsDialog(QDialog):
     ROWS = [
         ("拖动 / 缩放模块", "直接拖动模块；拖动四周的方形手柄改变宽高"),
-        ("多选", "Shift + 点击；或在画布空白处拖出选框"),
+        ("旋转模块", "把鼠标移到四个角手柄的外侧，环形箭头出现后拖动即可旋转（像 Photoshop 的变换框）；按住 Shift 吸附到 15° 的整数倍。也可在右侧输入精确角度"),
+        ("多选", "Shift + 点击；或在画布空白处拖出选框，每个所选模块自己的边缘会明暗流动"),
         ("精确微调", "方向键移动 1 px；Shift + 方向键移动 10 px"),
         ("临时关闭吸附", "拖动时按住 Ctrl"),
         ("平移画布", "空格 + 拖动；或按住鼠标中键拖动"),
         ("缩放画布", "直接滚动滚轮（无需 Ctrl），以鼠标位置为中心；或 Ctrl + = / Ctrl + -"),
+        ("滚动属性面板", "鼠标放在右侧属性上直接滚动滚轮即可，无需先点一下；经过滑杆、数字框、下拉框时只滚动面板，不会误改数值"),
         ("适应窗口", "Ctrl + 0，或点工具栏的「适应」"),
         ("撤销 / 重做", "Ctrl + Z / Ctrl + Y（或 Ctrl + Shift + Z）；顶部有文字按钮和动作提示，一次拖动/一段输入只算一步"),
         ("复制 / 粘贴 / 直接复制", "Ctrl + C / Ctrl + V / Ctrl + D"),

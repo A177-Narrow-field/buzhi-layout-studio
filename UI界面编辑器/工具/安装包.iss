@@ -72,7 +72,7 @@ Name: "{group}\卸载 布置工坊"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\布置工坊"; Filename: "{app}\布置工坊.exe"; IconFilename: "{app}\布置工坊.ico"; IconIndex: 0; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\布置工坊.exe"; Description: "立即运行 布置工坊"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\布置工坊.exe"; Description: "立即运行 布置工坊"; Flags: nowait postinstall
 
 [UninstallDelete]
 ; 只清安装器带来的运行时残留；用户自己的 工程 / 备份 / 导出 / 设置 留在 {app}\用户数据，不随卸载删除。

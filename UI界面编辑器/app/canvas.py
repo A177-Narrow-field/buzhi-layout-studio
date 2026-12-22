@@ -9,9 +9,9 @@ import copy
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QColor, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QShortcut)
-from PySide6.QtWidgets import QMenu, QWidget
+from PySide6.QtGui import (QAction, QColor, QCursor, QFontMetricsF, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+                           QPen, QPixmap, QPolygonF, QRegion, QShortcut)
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import catalog as C
 from . import model as M
@@ -56,6 +56,8 @@ class CanvasView(QWidget):
         self.drag: dict | None = None
         self.space_down = False
         self._hover_handle_name = None
+        self._hover_rotate_name = None
+        self._rotation_cursor_cache = None
         self.clipboard: dict | None = None
         self.paste_cascade = 0
 
@@ -212,27 +214,41 @@ class CanvasView(QWidget):
             self._march_phase = 0
 
     def _march_region(self):
-        region = None
+        region = QRegion()
         if len(self.store.selection) > 1:
-            bounds = M.selection_bounds(self.store.doc, self.store.selection)
-            if bounds:
-                region = self.frame_to_widget(bounds).adjusted(-6, -6, 6, 6)
+            for node_id in self.store.selection:
+                node = self.store.node(node_id)
+                if node is None:
+                    continue
+                bounds = M.selection_bounds(self.store.doc, [node_id])
+                if not bounds:
+                    continue
+                local = self.frame_to_widget(bounds)
+                outer = local.adjusted(-3, -3, 3, 3).toAlignedRect().intersected(self.rect())
+                if outer.isEmpty():
+                    continue
+                if float(node.get("rotation", 0) or 0):
+                    region = region.united(QRegion(outer))
+                    continue
+                inner = local.adjusted(3, 3, -3, -3).toAlignedRect()
+                ring = QRegion(outer)
+                if not inner.isEmpty():
+                    ring = ring.subtracted(QRegion(inner))
+                region = region.united(ring if not ring.isEmpty() else QRegion(outer))
         if self.marquee is not None:
             r = self.marquee
             box = QRectF(self.origin.x() + r.x() * self.zoom, self.origin.y() + r.y() * self.zoom,
                          r.width() * self.zoom, r.height() * self.zoom).adjusted(-4, -4, 4, 4)
-            region = box if region is None else region.united(box)
-        if region is None:
-            return None
-        return region.toAlignedRect().intersected(self.rect())
+            region = region.united(QRegion(box.toAlignedRect().intersected(self.rect())))
+        return region
 
     def _advance_march(self) -> None:
         if self.preview or (len(self.store.selection) < 2 and self.marquee is None):
             self._sync_march()
             return
-        self._march_phase = (self._march_phase + 1) % 9
+        self._march_phase = (self._march_phase + 1) % 12
         region = self._march_region()
-        if region is not None and not region.isEmpty():
+        if not region.isEmpty():
             self.update(region)
 
     def showEvent(self, event) -> None:
@@ -350,7 +366,54 @@ class CanvasView(QWidget):
         if not self.store.doc["nodes"] and not self.store.doc["screen"]["background"].get("image"):
             self._paint_empty_hint(painter, canvas_rect)
 
+        self._paint_canvas_ratio(painter, canvas_rect)
         painter.end()
+
+    @staticmethod
+    def _aspect_ratio_text(screen: dict) -> str:
+        width = max(1, int(screen["width"]))
+        height = max(1, int(screen["height"]))
+        divisor = math.gcd(width, height)
+        return f"{width // divisor}:{height // divisor}"
+
+    def _ratio_badge(self, canvas_rect: QRectF) -> tuple[QRectF, str]:
+        visible = QRectF(self.rect()).intersected(canvas_rect)
+        if visible.width() < 64 or visible.height() < 42:
+            return QRectF(), ""
+        screen = self.store.doc["screen"]
+        width, height = int(screen["width"]), int(screen["height"])
+        ratio = self._aspect_ratio_text(screen)
+        font = make_font(12, "sans", 700)
+        metrics = QFontMetricsF(font)
+        margin = 14.0
+        badge_height = 30.0
+        text = f"画布比例  {ratio}  ·  {width} × {height} px"
+        badge = QRectF(visible.left() + margin, visible.top() + margin,
+                       metrics.horizontalAdvance(text) + 24.0, badge_height)
+        safe = visible.adjusted(8, 8, -8, -8)
+        if not safe.contains(badge):
+            text = ratio
+            badge = QRectF(visible.left() + margin, visible.top() + margin,
+                           metrics.horizontalAdvance(text) + 24.0, badge_height)
+            if not safe.contains(badge):
+                return QRectF(), ""
+        return badge, text
+
+    def _paint_canvas_ratio(self, painter: QPainter, canvas_rect: QRectF) -> None:
+        if self.preview:
+            return
+        badge, text = self._ratio_badge(canvas_rect)
+        if badge.isEmpty():
+            return
+        painter.save()
+        painter.setPen(QPen(QColor(113, 220, 191, 150), 1.0))
+        painter.setBrush(QColor(8, 20, 27, 232))
+        painter.drawRoundedRect(badge, 9.0, 9.0)
+        painter.setFont(make_font(12, "sans", 700))
+        painter.setPen(QColor("#d8fff3"))
+        painter.drawText(badge.adjusted(12.0, 0.0, -12.0, 0.0),
+                         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+        painter.restore()
 
     def _paint_selection(self, painter: QPainter, canvas_rect: QRectF) -> None:
         if self.preview:
@@ -358,6 +421,7 @@ class CanvasView(QWidget):
         nodes = self.store.selected_nodes()
         if nodes:
             accent = QColor(theme.ACCENT)
+            multi = len(nodes) > 1
             for node in nodes:
                 rect = self.frame_to_widget(node["frame"])
                 hidden = not node.get("visible", True)
@@ -368,6 +432,9 @@ class CanvasView(QWidget):
                 elif locked:
                     color = QColor(theme.GOLD)
                     pen = QPen(color, 1.5, Qt.PenStyle.DashLine)
+                elif multi:
+                    color = QColor("#1d6559")
+                    pen = QPen(color, 1.7)
                 else:
                     color = accent
                     pen = QPen(color, 1.5)
@@ -379,23 +446,27 @@ class CanvasView(QWidget):
                     painter.save()
                     painter.translate(rect.center())
                     painter.rotate(angle)
-                    painter.drawRect(QRectF(-rect.width() / 2, -rect.height() / 2, rect.width(), rect.height()))
+                    local = QRectF(-rect.width() / 2, -rect.height() / 2, rect.width(), rect.height())
+                    painter.drawRect(local)
+                    if multi and not hidden and not locked:
+                        flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
+                        flow.setDashPattern([6.0, 6.0])
+                        flow.setDashOffset(-self._march_phase)
+                        flow.setCosmetic(True)
+                        painter.setPen(flow)
+                        painter.drawRect(local)
                     painter.restore()
                 else:
                     painter.drawRect(rect)
+                    if multi and not hidden and not locked:
+                        flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
+                        flow.setDashPattern([6.0, 6.0])
+                        flow.setDashOffset(-self._march_phase)
+                        flow.setCosmetic(True)
+                        painter.setPen(flow)
+                        painter.drawRect(rect)
             if len(nodes) == 1 and nodes[0].get("visible", True) and not nodes[0].get("locked", False):
                 self._paint_handles(painter, nodes[0])
-            elif len(nodes) > 1:
-                bounds = M.selection_bounds(self.store.doc, self.store.selection)
-                if bounds:
-                    r = self.frame_to_widget(bounds)
-                    pen = QPen(QColor("#ffd166"), 1.5, Qt.PenStyle.CustomDashLine)
-                    pen.setDashPattern([5.0, 4.0])
-                    pen.setDashOffset(-self._march_phase)
-                    pen.setCosmetic(True)
-                    painter.setPen(pen)
-                    painter.setBrush(Qt.BrushStyle.NoBrush)
-                    painter.drawRect(r.adjusted(-2, -2, 2, 2))
 
         # 拖动时的对齐参考线
         if self.guides:
@@ -483,6 +554,55 @@ class CanvasView(QWidget):
             if abs(pos.x() - center.x()) <= 6.5 and abs(pos.y() - center.y()) <= 6.5:
                 return direction
         return None
+
+    def _rotate_handle_at(self, pos: QPointF):
+        if self.preview:
+            return None
+        nodes = self.store.selected_nodes()
+        if len(nodes) != 1:
+            return None
+        node = nodes[0]
+        if not node.get("visible", True) or node.get("locked", False):
+            return None
+        rect = self.frame_to_widget(node["frame"])
+        cx, cy = rect.center().x(), rect.center().y()
+        rad = math.radians(float(node.get("rotation", 0) or 0))
+        cos, sin = math.cos(rad), math.sin(rad)
+        dx, dy = pos.x() - cx, pos.y() - cy
+        local_x = cx + dx * cos + dy * sin
+        local_y = cy - dx * sin + dy * cos
+        if rect.left() < local_x < rect.right() and rect.top() < local_y < rect.bottom():
+            return None
+        centers = self._handle_centers(node)
+        for direction in ("nw", "ne", "se", "sw"):
+            center = centers[direction]
+            if abs(pos.x() - center.x()) <= 4.5 and abs(pos.y() - center.y()) <= 4.5:
+                continue
+            if math.hypot(pos.x() - center.x(), pos.y() - center.y()) <= 22.0:
+                return direction
+        return None
+
+    def _rotation_cursor(self) -> QCursor:
+        if self._rotation_cursor_cache is not None:
+            return self._rotation_cursor_cache
+        pixmap = QPixmap(32, 32)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        arc = QRectF(7, 7, 18, 18)
+        for width, color in ((5.0, QColor("#07171c")), (2.4, QColor("#f2fff9"))):
+            pen = QPen(color, width)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawArc(arc, 30 * 16, 240 * 16)
+        arrow = QPolygonF([QPointF(22, 25), QPointF(15.4, 20.6), QPointF(15.4, 29.4)])
+        painter.setPen(QPen(QColor("#07171c"), 1.8))
+        painter.setBrush(QColor("#f2fff9"))
+        painter.drawPolygon(arrow)
+        painter.end()
+        self._rotation_cursor_cache = QCursor(pixmap, 16, 16)
+        return self._rotation_cursor_cache
 
     def _hit_node(self, pos: QPointF):
         p = self.widget_to_doc(pos)
@@ -583,9 +703,11 @@ class CanvasView(QWidget):
             self._hover_handle_name = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             return
-        handle = self._handle_at(pos)
-        if handle != getattr(self, "_hover_handle_name", None):
+        rotate = self._rotate_handle_at(pos)
+        handle = None if rotate else self._handle_at(pos)
+        if handle != getattr(self, "_hover_handle_name", None) or rotate != getattr(self, "_hover_rotate_name", None):
             self._hover_handle_name = handle
+            self._hover_rotate_name = rotate
             self.update()
         if handle in ("nw", "se"):
             self.setCursor(Qt.CursorShape.SizeFDiagCursor)
@@ -595,6 +717,8 @@ class CanvasView(QWidget):
             self.setCursor(Qt.CursorShape.SizeVerCursor)
         elif handle in ("e", "w"):
             self.setCursor(Qt.CursorShape.SizeHorCursor)
+        elif rotate:
+            self.setCursor(self._rotation_cursor())
         else:
             hit = self._hit_node(pos)
             if hit:
@@ -636,7 +760,8 @@ class CanvasView(QWidget):
             return
         self.store.finish_edit()
         self.guides = []
-        handle = self._handle_at(pos)
+        rotate_corner = self._rotate_handle_at(pos)
+        handle = None if rotate_corner else self._handle_at(pos)
         if handle:
             node = self.store.selected_nodes()[0]
             self.store.begin_edit(f"canvas:resize:{node['id']}", "调整模块尺寸")
@@ -645,6 +770,21 @@ class CanvasView(QWidget):
                 "start": pos, "zoom": self.zoom, "initial": copy.deepcopy(node["frame"]),
                 "before_bounds": None, "changed": False,
             }
+            self.grabMouse()
+            event.accept()
+            return
+        if rotate_corner:
+            node = self.store.selected_nodes()[0]
+            center = self.frame_to_widget(node["frame"]).center()
+            self.store.begin_edit(f"canvas:rotate:{node['id']}", "旋转模块")
+            self.drag = {
+                "mode": "rotate", "corner": rotate_corner, "node_id": node["id"],
+                "start": pos, "zoom": self.zoom, "center": QPointF(center),
+                "initial": float(node.get("rotation", 0) or 0),
+                "start_angle": math.atan2(pos.y() - center.y(), pos.x() - center.x()),
+                "changed": False,
+            }
+            self.setCursor(self._rotation_cursor())
             self.grabMouse()
             event.accept()
             return
@@ -707,6 +847,10 @@ class CanvasView(QWidget):
             return
         if mode == "resize":
             self._drag_resize(pos, event.modifiers())
+            event.accept()
+            return
+        if mode == "rotate":
+            self._drag_rotate(pos, event.modifiers() | QApplication.keyboardModifiers())
             event.accept()
             return
         if mode == "marquee":
@@ -886,6 +1030,29 @@ class CanvasView(QWidget):
         self.guides = guides
         self.update()
 
+    def _drag_rotate(self, pos: QPointF, modifiers) -> None:
+        drag = self.drag
+        center = drag["center"]
+        angle = drag["initial"] + math.degrees(
+            math.atan2(pos.y() - center.y(), pos.x() - center.x()) - drag["start_angle"])
+        if modifiers & Qt.KeyboardModifier.ShiftModifier:
+            angle = round(angle / 15.0) * 15.0
+        else:
+            angle = round(angle, 1)
+        angle = ((angle + 180.0) % 360.0) - 180.0
+        if angle == -180.0 and drag["initial"] > 0 and drag["initial"] != 180:
+            angle = 180.0
+
+        def apply(doc):
+            target = M.get_node(doc, drag["node_id"])
+            if target is not None:
+                target["rotation"] = M.clean_number(angle, -360, 360)
+
+        changed = self.store.live_edit(apply, reason="geometry")
+        if changed:
+            drag["changed"] = True
+        self.update()
+
     def _drag_marquee(self, pos: QPointF) -> None:
         drag = self.drag
         current = self.widget_to_doc(pos)
@@ -941,13 +1108,14 @@ class CanvasView(QWidget):
         self.drag = None
         self.releaseMouse()
         mode = drag["mode"]
-        if mode in ("move", "resize"):
+        if mode in ("move", "resize", "rotate"):
             self.store.finish_edit()
         elif mode == "marquee":
             self.marquee = None
             self._sync_march()
         self.guides = []
         self._hover_handle_name = None
+        self._hover_rotate_name = None
         self._update_hover_cursor(event.position())
         self.update()
         event.accept()

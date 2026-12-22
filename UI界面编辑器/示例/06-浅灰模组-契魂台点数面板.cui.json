@@ -241,7 +241,7 @@
       "visible": true,
       "locked": false,
       "lockAspect": false,
-      "note": "黑底黑槽+灰框的数值显示框；示例里显示数字 1，可放等级/页签/当前选中项。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
+      "note": "黑底黑槽+灰框+内侧2px凹入高光的数值显示框；示例里显示数字 1，可放等级/页签/当前选中项。按浅灰模组界面的观感原创重绘的布局参考；不是游戏实机截图，不含官方贴图或字体。",
       "style": {
         "fill": "#000000",
         "fill2": "",
@@ -250,8 +250,8 @@
         "borderWidth": 3,
         "radius": 0,
         "corner": "square",
-        "bevel": false,
-        "bevelStyle": "soft",
+        "bevel": true,
+        "bevelStyle": "recessed",
         "shadow": false,
         "opacity": 100,
         "padding": 14

@@ -306,22 +306,22 @@ def is_installed_app(target_exe=None) -> bool:
 
 
 def build_installer_command(installer_path, install_dir=None) -> list[str]:
-    """构造安装程序命令行。无 install_dir 时不加静默参数，显示向导由用户选目录。"""
+    """构造安装程序命令行。给出 install_dir 时直接静默安装到该目录，不进入向导。"""
     source = str(Path(installer_path).resolve())
     command = [source]
     if install_dir is not None:
         command += [
-            "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
+            "/VERYSILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
             "/DIR=" + str(Path(install_dir).resolve()),
         ]
     return command
 
 
 def launch_update_installer(downloaded_path, target_exe=None, install_dir=None) -> int:
-    """启动刚下载的 Inno 安装程序。
+    """启动已校验的安装程序，直接静默安装回当前程序目录并自动重启。
 
-    安装版（同目录有 unins000.dat）沿用当前程序所在目录静默就地升级，保留工程与设置。
-    便携版首次更新显示安装向导，手动选择安装位置与是否创建桌面快捷方式。
+    安装版保留原来的工程与设置；便携版也沿用当前文件所在目录直接升级，
+    不再显示安装向导或询问保存位置。安装成功后由安装包的 [Run] 项启动新版。
     """
     if not can_self_update():
         raise UpdateError("当前是源码运行，不能自动安装更新；请下载新版安装包。")
@@ -331,10 +331,8 @@ def launch_update_installer(downloaded_path, target_exe=None, install_dir=None) 
         raise UpdateError("下载的新版安装程序不见了，请重新下载。")
     if source == target:
         raise UpdateError("更新安装程序与当前程序是同一个文件，无法更新。")
-    installed = is_installed_app(target)
-    if installed and install_dir is None:
-        install_dir = target.parent
-    command = build_installer_command(source, install_dir if installed else None)
+    destination = Path(install_dir).resolve() if install_dir is not None else target.parent
+    command = build_installer_command(source, destination)
     process = _spawn_detached(command, str(source.parent))
     return int(process.pid)
 

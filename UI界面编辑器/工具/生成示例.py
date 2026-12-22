@@ -631,12 +631,12 @@ def example_lightgray_points_panel():
     label("余额说明 · 可存入", 40, 114, 360, 28, "可存入：240 点", size=17,
           note="长条下方左对齐的余额说明，深灰字。")
 
-    # 深色数值框：黑色填充 + 均匀灰色 3px 外框，与参考的数值/等级框一致。
+    # 深色数值框：黑色填充 + 灰色 3px 外框 + 内侧完整的 2px 凹入亮暗边线。
     nodes.append(N("panel", "数值槽 · 当前页签", 40, 194, 224, 60,
                    style={"fill": "#000000", "fill2": "", "border": rim, "borderWidth": 3,
-                          "radius": 0, "corner": "square", "bevel": False, "shadow": False, "opacity": 100, "padding": 14},
+                          "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "recessed", "shadow": False, "opacity": 100, "padding": 14},
                    props={"showHeader": False, "title": "", "subtitle": ""}, ah="center", av="middle",
-                   note="黑底黑槽+灰框的数值显示框；示例里显示数字 1，可放等级/页签/当前选中项。" + tag))
+                   note="黑底黑槽+灰框+内侧2px凹入高光的数值显示框；示例里显示数字 1，可放等级/页签/当前选中项。" + tag))
     label("页签数字 · 1", 56, 208, 80, 32, "1", size=23, weight=500, color="#f2f2f2",
           note="黑色数值槽里的浅色数字，字号约23px，与右侧状态文字垂直居中。")
     label("状态说明 · 未绑定重生点", 282, 205, 300, 38, "未绑定重生点", size=18,

@@ -282,19 +282,39 @@ def _is_hard_bevel(style: dict) -> bool:
     return bool(style.get("bevel")) and style.get("bevelStyle", "soft") in ("raised", "recessed")
 
 
-def _hard_bevel_bands(style: dict, rect: QRectF) -> list[tuple[str, QRectF]]:
+def _hard_border_width(style: dict) -> float:
     if not _is_hard_bevel(style):
+        return 0.0
+    width = max(0.0, float(style.get("borderWidth", 0) or 0))
+    if width <= 0 or parse_color(style.get("border", "#00000000")).alpha() <= 0:
+        return 0.0
+    return width
+
+
+def _hard_bevel_bands(style: dict, rect: QRectF) -> list[tuple[str, QRectF]]:
+    width = _hard_border_width(style)
+    inset = min(width, rect.width() / 4, rect.height() / 4)
+    return _pixel_bevel_rects(rect.adjusted(inset, inset, -inset, -inset), style.get("bevelStyle"))
+
+
+def _hard_border_rects(style: dict, rect: QRectF) -> list[tuple[str, QRectF]]:
+    width = _hard_border_width(style)
+    if width <= 0:
         return []
-    return _pixel_bevel_rects(rect, style.get("bevelStyle"))
+    width = min(width, rect.width() / 2, rect.height() / 2)
+    color = style.get("border", "#000000")
+    x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+    return [(color, QRectF(x, y, w, width)), (color, QRectF(x, y + h - width, w, width)),
+            (color, QRectF(x, y, width, h)), (color, QRectF(x + w - width, y, width, h))]
 
 
-def _paint_hard_bevel(p: QPainter, style: dict, rect: QRectF, path: QPainterPath) -> None:
-    bands = _hard_bevel_bands(style, rect)
-    if not bands:
+def _paint_hard_layers(p: QPainter, style: dict, rect: QRectF, path: QPainterPath) -> None:
+    layers = _hard_bevel_bands(style, rect) + _hard_border_rects(style, rect)
+    if not layers:
         return
     p.save()
     p.setClipPath(path)
-    for color, band in bands:
+    for color, band in layers:
         p.fillRect(band, QColor(color))
     p.restore()
 
@@ -344,14 +364,15 @@ class DocumentRenderer:
         brush = gradient_brush(fill_a, fill_b, style.get("gradientAngle", 180), rect)
         if brush.style() != Qt.BrushStyle.NoBrush:
             p.fillPath(path, brush)
+        hard = bool(bevel and _is_hard_bevel(style))
         if bevel and style.get("bevel"):
-            if style.get("bevelStyle", "soft") in ("raised", "recessed"):
-                _paint_hard_bevel(p, style, rect, path)
+            if hard:
+                _paint_hard_layers(p, style, rect, path)
             else:
                 _draw_bevel(p, rect, style.get("corner", "round"), style.get("radius", 0))
         width = float(style.get(width_key, 1) or 0)
         border_color = style.get(border_key, "#00000000")
-        if border and width > 0 and not (bevel and _is_hard_bevel(style)):
+        if border and width > 0 and not hard:
             color = parse_color(border_color)
             if color.alpha() > 0:
                 pen = QPen(color, width)
@@ -726,14 +747,17 @@ class DocumentRenderer:
             p.fillRect(fill_rect, gradient_brush(style.get("fill", "#70e2bf"), style.get("fill2", ""),
                                                  style.get("gradientAngle", 90), bar))
             p.restore()
-        _paint_hard_bevel(p, style, bar, path)
-        border_w = float(style.get("borderWidth", 0) or 0)
-        if border_w > 0 and not _is_hard_bevel(style):
-            color = parse_color(style.get("border", "#33485d"))
-            if color.alpha() > 0:
-                pen = QPen(color, border_w)
-                pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin if style.get("corner") in ("cut", "square") else Qt.PenJoinStyle.RoundJoin)
-                p.strokePath(path, pen)
+        hard = _is_hard_bevel(style)
+        if hard:
+            _paint_hard_layers(p, style, bar, path)
+        else:
+            border_w = float(style.get("borderWidth", 0) or 0)
+            if border_w > 0:
+                color = parse_color(style.get("border", "#33485d"))
+                if color.alpha() > 0:
+                    pen = QPen(color, border_w)
+                    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin if style.get("corner") in ("cut", "square") else Qt.PenJoinStyle.RoundJoin)
+                    p.strokePath(path, pen)
 
     @classmethod
     def _paint_slider(cls, p: QPainter, node: dict, rect: QRectF) -> None:
@@ -768,14 +792,16 @@ class DocumentRenderer:
                        gradient_brush(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), bar))
         p.restore()
         mc_mode = _is_hard_bevel(style)
-        _paint_hard_bevel(p, style, bar, path)
-        border_w = float(style.get("borderWidth", 0) or 0)
-        if border_w > 0 and not mc_mode:
-            color = parse_color(style.get("border", "#33485d"))
-            if color.alpha() > 0:
-                pen = QPen(color, border_w)
-                pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
-                p.strokePath(path, pen)
+        if mc_mode:
+            _paint_hard_layers(p, style, bar, path)
+        else:
+            border_w = float(style.get("borderWidth", 0) or 0)
+            if border_w > 0:
+                color = parse_color(style.get("border", "#33485d"))
+                if color.alpha() > 0:
+                    pen = QPen(color, border_w)
+                    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+                    p.strokePath(path, pen)
         knob_w = min(bar.width(), 12.0 if mc_mode else max(10.0, min(22.0, bar.height() * 0.66)))
         knob_rect = QRectF(bar.x() + fraction * max(0.0, bar.width() - knob_w), bar.y(), knob_w, bar.height())
         knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
@@ -960,6 +986,17 @@ class _SvgBuilder:
             aspect = {"contain": "xMidYMid meet", "stretch": "none"}.get(fit, "xMidYMid slice")
             self.body.append(f'<image x="0" y="0" width="{w}" height="{h}" preserveAspectRatio="{aspect}" opacity="{float(bg.get("imageOpacity", 100)) / 100:.2f}" href="{self._esc(image)}"/>')
 
+    def _svg_hard_layers(self, style: dict, rect: QRectF, d: str) -> None:
+        layers = _hard_bevel_bands(style, rect) + _hard_border_rects(style, rect)
+        if not layers:
+            return
+        cid = self._uid("bevelclip")
+        self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
+        self.body.append(f'<g clip-path="url(#{cid})" shape-rendering="crispEdges">')
+        for color, band in layers:
+            self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{color}"/>')
+        self.body.append("</g>")
+
     def _surface(self, style: dict, rect: QRectF, *, gradient=True, shadow=True, border=True, fill_key="fill", fill2_key="fill2", shape="rect") -> str:
         d = self._shape(rect, style.get("corner", "round"), style.get("radius", 0), shape)
         fill = self._gradient(style.get(fill_key, "#1a2434"), style.get(fill2_key, "") if gradient else "",
@@ -976,14 +1013,7 @@ class _SvgBuilder:
         if style.get("bevel"):
             mode = style.get("bevelStyle", "soft")
             if mode in ("raised", "recessed"):
-                bands = _hard_bevel_bands(style, rect)
-                if bands:
-                    cid = self._uid("bevelclip")
-                    self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
-                    self.body.append(f'<g clip-path="url(#{cid})" shape-rendering="crispEdges">')
-                    for color, band in bands:
-                        self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{color}"/>')
-                    self.body.append("</g>")
+                self._svg_hard_layers(style, rect, d)
             else:
                 inset = 2.4
                 if rect.width() > inset * 3 and rect.height() > inset * 3:
@@ -1176,10 +1206,10 @@ class _SvgBuilder:
             self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
             fill = self._gradient(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), 0, header_h, w, bar.height())
             self.body.append(f'<rect x="0" y="{header_h:.2f}" width="{w * frac:.2f}" height="{bar.height():.2f}" fill="{fill}" clip-path="url(#{cid})"/>')
-        for color, band in _hard_bevel_bands(style, bar):
-            self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{color}" shape-rendering="crispEdges"/>')
         bw = float(style.get("borderWidth", 0) or 0)
-        if bw > 0 and not _is_hard_bevel(style) and parse_color(style.get("border", "#33485d")).alpha() > 0:
+        if _is_hard_bevel(style):
+            self._svg_hard_layers(style, bar, d)
+        elif bw > 0 and parse_color(style.get("border", "#33485d")).alpha() > 0:
             self.body.append(f'<path d="{d}" fill="none" stroke="{self._esc(style.get("border"))}" stroke-width="{bw:.2f}"/>')
 
     def _svg_slider(self, style, props, w, h):
@@ -1211,16 +1241,16 @@ class _SvgBuilder:
             self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
             fill = self._gradient(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), 0, header_h, w, rect.height())
             self.body.append(f'<rect x="0" y="{header_h:.2f}" width="{w * frac:.2f}" height="{rect.height():.2f}" fill="{fill}" clip-path="url(#{cid})"/>')
-        for color, band in _hard_bevel_bands(style, rect):
-            self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{color}" shape-rendering="crispEdges"/>')
         mc_mode = _is_hard_bevel(style)
         bw = float(style.get("borderWidth", 0) or 0)
-        if bw > 0 and not mc_mode and parse_color(style.get("border", "#33485d")).alpha() > 0:
+        if mc_mode:
+            self._svg_hard_layers(style, rect, d)
+        elif bw > 0 and parse_color(style.get("border", "#33485d")).alpha() > 0:
             self.body.append(f'<path d="{d}" fill="none" stroke="{self._esc(style.get("border"))}" stroke-width="{bw:.2f}"/>')
         knob_w = min(w, 12.0 if mc_mode else max(10.0, min(22.0, rect.height() * 0.66)))
         knob_rect = QRectF(frac * max(0.0, w - knob_w), header_h, knob_w, rect.height())
         knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
-                          borderWidth=style.get("borderWidth", 1), shadow=False,
+                          borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
                           radius=0 if mc_mode else style.get("radius", 0), corner="square" if mc_mode else style.get("corner", "square"))
         self._surface(knob_style, knob_rect, gradient=False, shadow=False, border=True)
         if text:

@@ -105,10 +105,10 @@ class StartupLibraryTests(GuiCase):
         self.assertEqual(self.win.inspector.header_title.text(), "画布设置")
         use_case_edit = self.binding("meta", "useCase", "line")
         self.assertEqual(use_case_edit.cursorPosition(), 0)
-        self.assertIn("960 × 540", self.win.ratio_button.text())
+        self.assertIn("1920 × 1080", self.win.ratio_button.text())
         self.assertIn("16:9", self.win.ratio_button.text())
         self.assertEqual(len(self.win.layers_panel.rows), 0)
-        self.assertGreater(self.win.canvas.zoom, 0.5)
+        self.assertGreater(self.win.canvas.zoom, 0.35)
         self.assertFalse(self.win.grid_button.isChecked())
         self.assertFalse(self.win.canvas.show_grid)
         self.assertTrue(self.win.snap_button.isChecked())
@@ -634,6 +634,7 @@ class PersistenceExportTests(GuiCase):
 
     def test_image_embedding_exports_json_import_and_screen_switch(self):
         self.replace_with_blank("导出与导入测试")
+        self.win.store.doc["screen"].update({"width": 960, "height": 540})
         # 生成一张很小的真实 PNG 作为本地素材
         tile = self.tmp / "素材图.png"
         img = QImage(16, 16, QImage.Format.Format_ARGB32)

@@ -25,7 +25,7 @@ class NormaliseTests(unittest.TestCase):
         b = M.create_blank_document("乙")
         self.assertEqual(a["format"], "cuihom.ui-layout")
         self.assertEqual(a["version"], 1)
-        self.assertEqual((a["screen"]["width"], a["screen"]["height"]), (960, 540))
+        self.assertEqual((a["screen"]["width"], a["screen"]["height"]), (1920, 1080))
         self.assertEqual(a["nodes"], [])
         a["screen"]["background"]["from"] = "#000000"
         self.assertNotEqual(a["screen"]["background"]["from"], b["screen"]["background"]["from"])
@@ -273,7 +273,7 @@ class EditOperationTests(unittest.TestCase):
         self.assertTrue(all(n["frame"]["x"] + n["frame"]["width"] == 260 for n in self.nodes))
         single = [self.nodes[0]["id"]]
         self.assertTrue(M.align_nodes(self.doc, single, "bottom", to_canvas=True))
-        self.assertEqual(self.nodes[0]["frame"]["y"], 540 - 100)
+        self.assertEqual(self.nodes[0]["frame"]["y"], 1080 - 100)
         self.assertEqual(self.nodes[0]["constraints"]["v"], "bottom")
         self.nodes[0]["locked"] = True
         self.assertFalse(M.align_nodes(self.doc, single, "top", to_canvas=True))
@@ -304,6 +304,7 @@ class EditOperationTests(unittest.TestCase):
 class ScreenAdaptTests(unittest.TestCase):
     def test_same_ratio_scales_everything_including_typography(self):
         doc = M.create_blank_document()
+        doc["screen"].update({"width": 960, "height": 540})
         doc["nodes"] = [
             _node("panel", "面板", 100, 50, 200, 100, style={"radius": 10, "borderWidth": 2, "padding": 12},
                   props={"titleSize": 20, "subtitleSize": 12}),
@@ -365,6 +366,7 @@ class ScreenAdaptTests(unittest.TestCase):
 
     def test_template_relative_and_instantiate_centered(self):
         doc = M.create_blank_document()
+        doc["screen"].update({"width": 960, "height": 540})
         a = _node("button", "甲", 200, 120, 120, 44, h_anchor="right", v_anchor="bottom")
         b = _node("label", "乙", 220, 172, 180, 24, h_anchor="right", v_anchor="bottom")
         doc["nodes"] = [a, b]
@@ -462,7 +464,7 @@ class ExamplesAndBriefTests(unittest.TestCase):
         outer, bar, value_slot = [n for n in gray_mod["nodes"] if n["type"] == "panel"]
         self.assertEqual((outer["style"]["fill"], outer["style"]["fill2"], outer["style"]["bevelStyle"]), ("#c6c6c6", "", "raised"))
         self.assertEqual((bar["style"]["fill"], bar["style"]["bevelStyle"], bar["frame"]["width"], bar["frame"]["height"]), ("#000000", "recessed", 576, 34))
-        self.assertEqual((value_slot["style"]["fill"], value_slot["style"]["border"], value_slot["style"]["borderWidth"], value_slot["style"]["bevel"]), ("#000000", "#a0a0a0", 3, False))
+        self.assertEqual((value_slot["style"]["fill"], value_slot["style"]["border"], value_slot["style"]["borderWidth"], value_slot["style"]["bevel"], value_slot["style"]["bevelStyle"]), ("#000000", "#a0a0a0", 3, True, "recessed"))
         gbuttons = [n for n in gray_mod["nodes"] if n["type"] == "button"]
         self.assertEqual([n["props"]["label"] for n in gbuttons], ["存点", "取点", "绑定重生点"])
         self.assertTrue(all(n["style"]["fill"] == "#757575" and n["style"]["fill2"] == "#636363" for n in gbuttons))

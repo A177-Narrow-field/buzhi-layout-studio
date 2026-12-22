@@ -90,11 +90,11 @@ def _mc_slider():
     return [create_node("slider", {
         "name": "原版滑块", "frame": {"width": 200, "height": 44},
         "style": {"track": "#c6c6c6", "fill": "#a8a8a8", "fill2": "", "gradientAngle": 90, "border": "#000000",
-                  "borderWidth": 1, "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "raised",
+                  "borderWidth": 1, "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "recessed",
                   "knob": "#c6c6c6", "shadow": False, "opacity": 100},
         "props": {"label": "音量", "value": 60, "showLabel": True, "showValue": True, "labelSize": 12,
                   "labelColor": "#f2f2f2", "fontFamily": "mono", "fontWeight": 600, "suffix": "%"},
-        "note": "我的世界风格滑块：原版灰2px凸起硬边、方形滑块柄，上方标注音量。",
+        "note": "我的世界风格滑块：凹入轨道与凸起方形滑块柄都有完整2px亮暗高光和1px黑边，上方标注音量。",
     })]
 
 
@@ -191,9 +191,9 @@ def _lite_value_slot():
     return [create_node("panel", {
         "name": "黑色数值槽", "frame": {"width": 224, "height": 60},
         "style": {"fill": "#000000", "fill2": "", "border": "#a0a0a0", "borderWidth": 3, "radius": 0, "corner": "square",
-                  "bevel": False, "shadow": False, "opacity": 100, "padding": 14},
+                  "bevel": True, "bevelStyle": "recessed", "shadow": False, "opacity": 100, "padding": 14},
         "props": {"title": "", "subtitle": "", "showHeader": False},
-        "note": "黑底 + 均匀灰3px外框的数值/等级/页签显示槽，无物品格；数字请用「文本」叠放在上面。参考外观的纯色近似。",
+        "note": "黑底 + 灰3px外框 + 内侧2px凹入高光/阴影的数值/等级/页签显示槽，无物品格；数字请用「文本」叠放在上面。",
     })]
 
 

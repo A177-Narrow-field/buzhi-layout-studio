@@ -194,7 +194,7 @@ class UpdaterCoreTests(unittest.TestCase):
         with self.assertRaisesRegex(U.UpdateError, "源码运行"):
             U.launch_update_helper(self.tmp / "new.exe", self.tmp / "old.exe", 1)
 
-    def test_installer_launch_is_interactive_for_portable_and_silent_in_place_for_installed(self):
+    def test_installer_launch_is_fully_silent_in_place_for_portable_and_installed(self):
         installer = self.tmp / "下载 目录" / "Buzhi-Layout-Studio-Setup.exe"
         installer.parent.mkdir()
         installer.write_bytes(b"INNO-SETUP")
@@ -203,22 +203,21 @@ class UpdaterCoreTests(unittest.TestCase):
         program.write_bytes(b"APP")
         with mock.patch.object(U, "can_self_update", return_value=True), \
                 mock.patch.object(U, "_spawn_detached") as spawn:
-            # 便携版首次更新：只启动安装程序，不带静默参数，让向导显示目录页和桌面快捷方式选项。
+            expected = [str(installer.resolve()), "/VERYSILENT", "/NORESTART",
+                        "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/DIR=" + str(program.parent.resolve())]
+            # 便携版也直接静默装回当前文件目录，不弹向导、不问保存位置。
             U.launch_update_installer(installer, target_exe=program)
-            spawn.assert_called_once_with([str(installer.resolve())], str(installer.parent.resolve()))
+            spawn.assert_called_once_with(expected, str(installer.parent.resolve()))
             spawn.reset_mock()
-            # Inno 安装出来的程序：同目录有 unins000.dat，静默覆盖回当前安装目录。
+            # Inno 安装出来的程序：同样原位静默升级，保留 uninstall 数据库、工程与设置。
             (program.parent / "unins000.dat").write_bytes(b"Inno uninstall database")
             U.launch_update_installer(installer, target_exe=program)
-            args, cwd = spawn.call_args.args
-            self.assertEqual(args, [str(installer.resolve()), "/SILENT", "/NORESTART",
-                                    "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
-                                    "/DIR=" + str(program.parent.resolve())])
-            self.assertEqual(cwd, str(installer.parent.resolve()))
+            spawn.assert_called_once_with(expected, str(installer.parent.resolve()))
         self.assertEqual(U.build_installer_command(installer), [str(installer.resolve())])
-        explicit = U.build_installer_command(installer, self.tmp / "手动选择的文件夹")
-        self.assertIn("/DIR=" + str((self.tmp / "手动选择的文件夹").resolve()), explicit)
-        self.assertIn("/SILENT", explicit)
+        explicit = U.build_installer_command(installer, self.tmp / "指定文件夹")
+        self.assertIn("/DIR=" + str((self.tmp / "指定文件夹").resolve()), explicit)
+        self.assertIn("/VERYSILENT", explicit)
+        self.assertNotIn("/SILENT", explicit)
 
 
 class UpdateDialogTests(unittest.TestCase):
@@ -285,7 +284,7 @@ class UpdateDialogTests(unittest.TestCase):
         self.assertIn("发现新版本 v1.6.0", dialog.update_status.text())
         self.assertTrue(dialog.install_update_button.isVisible())
         self.assertTrue(dialog.install_update_button.isEnabled())
-        self.assertEqual(dialog.install_update_button.text(), "下载并安装更新")
+        self.assertEqual(dialog.install_update_button.text(), "立即更新")
         self.assertTrue(dialog.update_notes.isVisible())
         self.assertIn("修复问题", dialog.update_notes.text())
         self.assertTrue(dialog.open_release_button.isVisible())
@@ -331,13 +330,18 @@ class UpdateDialogTests(unittest.TestCase):
         # 源码模式只打开浏览器，不启动下载/替换；测试环境不真正打开外部页面。
         self.assertEqual(called, [])
 
-    def test_install_click_asks_download_location_every_time_and_cancel_starts_no_download(self):
+    def test_one_click_update_downloads_to_managed_cache_and_installs_without_any_picker(self):
         calls = []
         quit_calls = []
-        custom = self.tmp / "手动选择的下载文件夹"
-        custom.mkdir()
+        managed = (self.tmp / "用户数据" / U.UPDATE_DIR_NAME).resolve()
+        managed.mkdir(parents=True)
+        (managed / "old-installer.exe").write_bytes(b"old")
+        (managed / U.UPDATE_LOG_NAME).write_text("keep", encoding="utf-8")
 
         def fake_download(release, dest_dir, progress=None, cancel=None):
+            self.assertEqual(Path(dest_dir), managed)
+            self.assertFalse((managed / "old-installer.exe").exists())
+            self.assertTrue((managed / U.UPDATE_LOG_NAME).exists())
             calls.append(Path(dest_dir))
             path = Path(dest_dir) / "new-version.exe"
             path.write_bytes(b"verified-new-exe")
@@ -354,28 +358,19 @@ class UpdateDialogTests(unittest.TestCase):
         dialog.show()
         dialog.check_update_button.click()
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
-        # 第一次点下载后取消选择：只弹选择框，不开始下载，按钮恢复可重试，不改设置。
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value="") as picker:
-            dialog.install_update_button.click()
-            self.pump(0.05)
-        self.assertEqual(picker.call_count, 1)
-        self.assertEqual(picker.call_args.args[1], "选择更新下载位置")
-        self.assertEqual(calls, [])
-        self.assertEqual(quit_calls, [])
-        self.assertIn("已取消下载", dialog.update_status.text())
-        self.assertTrue(dialog.install_update_button.isEnabled())
-        self.assertFalse(dialog._downloading)
-        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True})
-        # 再点一次仍会手动询问；选到哪个文件夹，下载器就实际收到同一个目录，EXE 留在那里。
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(custom)) as picker2:
+        self.assertEqual(dialog.install_update_button.text(), "立即更新")
+        self.assertIn("无需选择保存位置", dialog.update_status.text())
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)) as picker:
             dialog.install_update_button.click()
             self.assertTrue(self.wait_until(lambda: bool(quit_calls)))
-        self.assertEqual(picker2.call_count, 1)
-        self.assertEqual(calls[0], custom.resolve())
-        self.assertEqual(calls[1], ("installed", b"verified-new-exe", True))
+        self.assertEqual(picker.call_count, 0)
+        self.assertEqual(calls, [managed, ("installed", b"verified-new-exe", True)])
         self.assertEqual(quit_calls, [1])
-        self.assertIn("更新安装程序已启动", dialog.update_status.text())
+        self.assertTrue(dialog._restarting)
+        self.assertIn("直接安装更新", dialog.update_status.text())
+        self.assertIn("重启到新版", dialog.update_status.text())
         self.assertFalse(dialog._downloading)
+        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True})
 
     def test_download_failure_restores_buttons_and_keeps_old_app_running(self):
         quit_calls = []
@@ -390,9 +385,10 @@ class UpdateDialogTests(unittest.TestCase):
         dialog.show()
         dialog.check_update_button.click()
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)):
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)) as picker:
             dialog.install_update_button.click()
-        self.assertTrue(self.wait_until(lambda: "下载失败" in dialog.update_status.text()))
+            self.assertTrue(self.wait_until(lambda: "下载失败" in dialog.update_status.text()))
+        self.assertEqual(picker.call_count, 0)
         self.assertIn("模拟校验失败", dialog.update_status.text())
         self.assertTrue(dialog.check_update_button.isEnabled())
         self.assertTrue(dialog.install_update_button.isEnabled())
@@ -415,12 +411,30 @@ class UpdateDialogTests(unittest.TestCase):
         dialog.show()
         dialog.check_update_button.click()
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)):
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)) as picker:
             dialog.install_update_button.click()
-        self.assertTrue(self.wait_until(lambda: "已取消安装更新" in dialog.update_status.text()))
+            self.assertTrue(self.wait_until(lambda: "已取消安装更新" in dialog.update_status.text()))
+        self.assertEqual(picker.call_count, 0)
         self.assertEqual(calls, [])
         self.assertTrue(dialog.install_update_button.isEnabled())
         parent.close()
+
+    def test_real_main_window_startup_clears_leftover_auto_update_cache(self):
+        storage = Storage(str(self.tmp / "缓存清理用户数据"))
+        cache = storage.data_dir / U.UPDATE_DIR_NAME
+        cache.mkdir(parents=True)
+        (cache / "Buzhi-Layout-Studio-Setup-v1.6.1.exe").write_bytes(b"old-download")
+        (cache / "old.exe.part").write_bytes(b"partial")
+        (cache / U.UPDATE_LOG_NAME).write_text("排错日志保留", encoding="utf-8")
+        win = MainWindow(storage)
+        win.show()
+        try:
+            self.pump()
+            self.assertEqual(sorted(p.name for p in cache.iterdir()), [U.UPDATE_LOG_NAME])
+            self.assertEqual((cache / U.UPDATE_LOG_NAME).read_text(encoding="utf-8"), "排错日志保留")
+        finally:
+            win.close()
+            self.pump()
 
     def test_real_main_window_saves_unlinked_draft_before_update_restart(self):
         storage = Storage(str(self.tmp / "真实用户数据"))

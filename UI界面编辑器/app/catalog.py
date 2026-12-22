@@ -65,8 +65,8 @@ DEFAULT_STYLE = {
     },
     "slider": {
         "track": "#0c131e", "fill": "#70e2bf", "fill2": "#27ad9d", "gradientAngle": 90,
-        "border": "#33485d", "borderWidth": 1, "radius": 0, "corner": "square",
-        "bevel": False, "bevelStyle": "soft", "knob": "#effff8", "shadow": False, "opacity": 100,
+        "border": "#000000", "borderWidth": 1, "radius": 0, "corner": "square",
+        "bevel": True, "bevelStyle": "recessed", "knob": "#a7ead6", "shadow": False, "opacity": 100,
     },
     "shape": {
         "fill": "#72e2be", "fill2": "#2e9c98", "gradientAngle": 135,
@@ -130,7 +130,7 @@ SLOT_GRID_CELL_MIN = 8
 SLOT_GRID_CELL_MAX = 400
 
 DEFAULT_SCREEN = {
-    "name": "16:9 · 设计稿", "width": 960, "height": 540,
+    "name": "16:9 · 全高清桌面", "width": 1920, "height": 1080,
     "background": DEFAULT_BACKGROUND, "grid": 8,
 }
 
@@ -176,8 +176,8 @@ IMAGE_FIT_CHOICES = [("contain", "完整显示"), ("cover", "填满裁切"), ("f
 BG_CHOICES = [("gradient", "渐变"), ("solid", "纯色"), ("transparent", "透明")]
 
 SCREEN_PRESETS = [
-    {"id": "desktop", "ratio": "16:9", "label": "设计稿", "width": 960, "height": 540, "tag": "推荐", "desc": "大小适中的日常设计稿；打开即用"},
-    {"id": "hd", "ratio": "16:9", "label": "全高清桌面", "width": 1920, "height": 1080, "tag": "高清", "desc": "1080p 桌面界面，细节更充足"},
+    {"id": "hd", "ratio": "16:9", "label": "全高清桌面", "width": 1920, "height": 1080, "tag": "推荐 · 高清", "desc": "默认 1080p 桌面界面，细节更充足"},
+    {"id": "desktop", "ratio": "16:9", "label": "标清设计稿", "width": 960, "height": 540, "tag": "标清", "desc": "较轻量的 540p 画布，适合快速草稿"},
     {"id": "laptop", "ratio": "16:10", "label": "笔记本屏幕", "width": 1280, "height": 800, "tag": "16:10", "desc": "常见 16:10 笔记本 / 平板横屏"},
     {"id": "classic", "ratio": "4:3", "label": "经典比例", "width": 640, "height": 480, "tag": "4:3", "desc": "复古显示器、老式游戏界面"},
     {"id": "ultrawide", "ratio": "21:9", "label": "超宽屏", "width": 1680, "height": 720, "tag": "带鱼屏", "desc": "超宽游戏界面 / 电影感布局"},
@@ -295,7 +295,7 @@ def create_node(node_type: str, overrides: dict | None = None) -> dict:
     return node
 
 
-def create_screen(width: int = 960, height: int = 540, name: str | None = None) -> dict:
+def create_screen(width: int = 1920, height: int = 1080, name: str | None = None) -> dict:
     screen = copy.deepcopy(DEFAULT_SCREEN)
     screen["width"] = int(width)
     screen["height"] = int(height)

@@ -47,7 +47,7 @@ class ProjectStorageTests(unittest.TestCase):
         self.assertEqual(loaded["meta"]["name"], "同名工程")
         infos = self.s.list_projects()
         self.assertEqual({i["id"] for i in infos}, {pid1, pid2})
-        self.assertTrue(all(i["nodeCount"] == 1 and i["width"] == 960 for i in infos))
+        self.assertTrue(all(i["nodeCount"] == 1 and i["width"] == 1920 for i in infos))
 
     def test_save_backup_has_previous_version_and_updated_at(self):
         doc = make_doc("备份测试", "第一版")

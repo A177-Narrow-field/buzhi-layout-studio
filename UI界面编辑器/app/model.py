@@ -22,7 +22,7 @@ MIN_SIZE = 8
 STYLE_NUMBER_LIMITS = {
     "gradientAngle": (0, 360, False),
     "borderWidth": (0, 24, False),
-    "radius": (0, 400, False),
+    "radius": (0, 1000000, False),
     "padding": (0, 200, False),
     "opacity": (0, 100, False),
 }

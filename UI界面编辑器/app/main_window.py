@@ -19,6 +19,7 @@ from . import icons
 from . import model as M
 from . import modules as MOD
 from . import theme
+from . import updater as U
 from .canvas import CanvasView
 from .dialogs import (AiHandoffDialog, GalleryDialog, ProjectsDialog, ScreenDialog, SettingsDialog, ShortcutsDialog)
 from .inspector import Inspector
@@ -40,6 +41,10 @@ class MainWindow(QMainWindow):
     def __init__(self, storage: Storage):
         super().__init__()
         self.storage = storage
+        try:
+            U.cleanup_update_files(self.storage.data_dir)
+        except OSError:
+            pass
         self.store = EditorStore(parent=self)
         self.templates: list[dict] = []
         self.insert_counter = 0
@@ -170,7 +175,7 @@ class MainWindow(QMainWindow):
         self.examples_button.clicked.connect(self.open_gallery)
         self.projects_button = self._top_button(" 工程", "folder", "我的工程库（Ctrl+O）", "#a7c4c6")
         self.projects_button.clicked.connect(self.open_projects_dialog)
-        self.blank_button = self._top_button(" 空白工程", "file", "新建 16:9 空白工程", "#9cefd5")
+        self.blank_button = self._top_button(" 空白工程", "file", "新建 1920×1080（16:9 高清）空白工程", "#9cefd5")
         self.blank_button.clicked.connect(self.new_blank)
         layout.addWidget(self.examples_button)
         layout.addWidget(self.projects_button)
