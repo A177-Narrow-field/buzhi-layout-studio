@@ -458,7 +458,7 @@ class DocumentRenderer:
         handlers = {
             "panel": cls._paint_panel, "button": cls._paint_button, "label": cls._paint_label,
             "slot": cls._paint_slot, "image": cls._paint_image, "progress": cls._paint_progress,
-            "slider": cls._paint_slider, "shape": cls._paint_shape,
+            "slider": cls._paint_slider, "shape": cls._paint_shape, "scroll": cls._paint_scroll,
         }
         handler = handlers.get(node["type"])
         if handler:
@@ -484,7 +484,7 @@ class DocumentRenderer:
         if inner_w <= 2:
             return
         p.save()
-        p.setClipRect(rect.adjusted(pad - 1, pad - 1, -pad + 1, -pad + 1))
+        p.setClipPath(path)
         align_center = props.get("align", "left") == "center"
         flags_h = Qt.AlignmentFlag.AlignHCenter if align_center else Qt.AlignmentFlag.AlignLeft
         title_size = float(props.get("titleSize", 20))
@@ -494,7 +494,9 @@ class DocumentRenderer:
             p.setFont(title_font)
             p.setPen(parse_color(props.get("titleColor", "#f1f5f2")))
             shown = (icon + "  " + title) if icon else title
-            p.drawText(QRectF(pad, pad, inner_w, title_h + 1), int(flags_h | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), shown)
+            tx = pad + float(props.get("titleOffsetX", 0) or 0)
+            ty = pad + float(props.get("titleOffsetY", 0) or 0)
+            p.drawText(QRectF(tx, ty, inner_w, title_h + 1), int(flags_h | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), shown)
         cursor_y = pad + (title_h if title else 0)
         sub_size = float(props.get("subtitleSize", 12))
         if subtitle:
@@ -503,7 +505,9 @@ class DocumentRenderer:
             sub_h = sub_size * 1.45
             p.setFont(sub_font)
             p.setPen(parse_color(props.get("subtitleColor", "#95a7b7")))
-            p.drawText(QRectF(pad, cursor_y, inner_w, sub_h + 2), int(flags_h | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), subtitle)
+            sx = pad + float(props.get("subtitleOffsetX", 0) or 0)
+            sy = cursor_y + float(props.get("subtitleOffsetY", 0) or 0)
+            p.drawText(QRectF(sx, sy, inner_w, sub_h + 2), int(flags_h | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), subtitle)
             cursor_y += sub_h
         if props.get("divider", False):
             line_y = min(rect.height() - 4, cursor_y + 11)
@@ -548,7 +552,8 @@ class DocumentRenderer:
             start = 18.0
         else:
             start = max(0.0, (available - total) / 2)
-        baseline = rect.center().y() + (metrics.ascent() - metrics.descent()) / 2
+        start += float(props.get("textOffsetX", 0) or 0)
+        baseline = rect.center().y() + (metrics.ascent() - metrics.descent()) / 2 + float(props.get("textOffsetY", 0) or 0)
         p.save()
         if hotkey:
             p.setClipRect(QRectF(rect.left(), rect.top(), available, rect.height()), Qt.ClipOperation.IntersectClip)
@@ -645,10 +650,12 @@ class DocumentRenderer:
             p.drawImage(target, pixel_image(asset_id))
             p.restore()
         elif props.get("glyph"):
-            font = make_font(min(rect.width(), rect.height()) * 0.5, "sans", 600)
+            glyph_size = float(props.get("glyphSize", 0) or 0) or min(rect.width(), rect.height()) * 0.5
+            font = make_font(glyph_size, "sans", 600)
             p.setFont(font)
             p.setPen(parse_color(props.get("glyphColor", "#d6e2ec")))
-            p.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), str(props["glyph"]))
+            glyph_rect = rect.translated(float(props.get("glyphOffsetX", 0) or 0), float(props.get("glyphOffsetY", 0) or 0))
+            p.drawText(glyph_rect, int(Qt.AlignmentFlag.AlignCenter), str(props["glyph"]))
         count = props.get("count")
         if count is not None:
             try:
@@ -657,11 +664,12 @@ class DocumentRenderer:
                 number = 0
             if number > 1:
                 compact = style.get("bevelStyle") == "recessed"
-                font = make_font(max(8.0 if compact else 11.0, min(rect.width(), rect.height()) * 0.4 if compact else min(rect.width(), rect.height()) * 0.28), "sans", 700)
+                count_size = float(props.get("countSize", 0) or 0) or max(8.0 if compact else 11.0, min(rect.width(), rect.height()) * 0.4 if compact else min(rect.width(), rect.height()) * 0.28)
+                font = make_font(count_size, "sans", 700)
                 metrics = QFontMetricsF(font)
                 text = str(number)
-                x = rect.right() - (2 if compact else 4) - metrics.horizontalAdvance(text)
-                baseline = rect.bottom() - (2 if compact else 3) - metrics.descent()
+                x = rect.right() - (2 if compact else 4) - metrics.horizontalAdvance(text) + float(props.get("countOffsetX", 0) or 0)
+                baseline = rect.bottom() - (2 if compact else 3) - metrics.descent() + float(props.get("countOffsetY", 0) or 0)
                 p.setFont(font)
                 p.setPen(QColor("#0b1017"))
                 for dx, dy in ((-1.4, 0), (1.4, 0), (0, -1.4), (0, 1.4), (-1, -1), (1, 1), (-1, 1), (1, -1)):
@@ -744,15 +752,17 @@ class DocumentRenderer:
             p.setFont(font)
             p.setPen(parse_color(props.get("labelColor", "#d8e4e6")))
             header_rect = QRectF(0, 0, rect.width(), label_size * 1.4)
+            label_rect = header_rect.translated(float(props.get("labelOffsetX", 0) or 0), float(props.get("labelOffsetY", 0) or 0))
+            value_rect = header_rect.translated(float(props.get("valueOffsetX", 0) or 0), float(props.get("valueOffsetY", 0) or 0))
             if show_label:
-                p.drawText(header_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop), label)
+                p.drawText(label_rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop), label)
             if show_value:
                 value = props.get("value", 0)
                 try:
                     value_text = (str(int(value)) if float(value).is_integer() else f"{float(value):.1f}") + str(props.get("suffix", "%"))
                 except Exception:
                     value_text = str(value)
-                p.drawText(header_rect, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop), value_text)
+                p.drawText(value_rect, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop), value_text)
             p.restore()
         bar_h = max(1.0, rect.height() - header_h)
         bar = QRectF(0, header_h, rect.width(), bar_h)
@@ -813,22 +823,12 @@ class DocumentRenderer:
             p.fillRect(QRectF(bar.x(), bar.y(), bar.width() * fraction, bar.height()),
                        gradient_brush(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), bar))
         p.restore()
-        mc_mode = _is_hard_bevel(style)
-        flat_mode = not bool(style.get("bevel"))
-        compact = mc_mode or flat_mode
-        if mc_mode:
-            _paint_hard_layers(p, style, bar, path)
-        elif flat_mode:
-            _paint_flat_outline(p, style, bar, path)
-        else:
-            border_w = float(style.get("borderWidth", 0) or 0)
-            if border_w > 0:
-                color = parse_color(style.get("border", "#33485d"))
-                if color.alpha() > 0:
-                    pen = QPen(color, border_w)
-                    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
-                    p.strokePath(path, pen)
-        knob_w = min(bar.width(), 12.0 if compact else max(10.0, min(22.0, bar.height() * 0.66)))
+        # v1.6.3：滑块一律不画凹凸高光/阴影；即使旧工程里仍留着bevel=true也只走平面黑框。
+        mc_mode = False
+        flat_mode = True
+        compact = True
+        _paint_flat_outline(p, style, bar, path)
+        knob_w = min(bar.width(), 12.0)
         knob_rect = QRectF(bar.x() + fraction * max(0.0, bar.width() - knob_w), bar.y(), knob_w, bar.height())
         knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
                           borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
@@ -841,8 +841,124 @@ class DocumentRenderer:
             p.save()
             p.setFont(make_font(label_size, props.get("fontFamily", "sans"), props.get("fontWeight", 600)))
             p.setPen(parse_color(props.get("labelColor", "#eaf7f3")))
-            p.drawText(QRectF(rect.x(), rect.y(), rect.width(), header_h), int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine), text)
+            p.drawText(QRectF(rect.x() + float(props.get("labelOffsetX", 0) or 0),
+                              rect.y() + float(props.get("labelOffsetY", 0) or 0), rect.width(), header_h),
+                       int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine), text)
             p.restore()
+
+    @staticmethod
+    def scroll_metrics(props: dict, rect: QRectF) -> dict:
+        """长页内容与右侧滚动条的唯一布局来源；PNG、SVG、画布滚轮都用同一份度量。"""
+        w, h = max(1.0, rect.width()), max(1.0, rect.height())
+        pad = max(0.0, min(float(props.get("contentPadding", 16) or 0), min(w, h) / 2 - 1))
+        title, subtitle = str(props.get("title", "") or ""), str(props.get("subtitle", "") or "")
+        ts, ss = float(props.get("titleSize", 18) or 18), float(props.get("subtitleSize", 12) or 12)
+        title_h = ts * 1.35 if title else 0.0
+        subtitle_h = ss * 1.45 if subtitle else 0.0
+        header_content_h = title_h + (3.0 if title and subtitle else 0.0) + subtitle_h
+        header_gap = (12.0 if props.get("divider") else 9.0) if header_content_h else 0.0
+        body_top = pad + header_content_h + header_gap
+        body_h = max(1.0, h - pad - body_top)
+        show_bar = bool(props.get("showScrollbar", True))
+        gap = max(0.0, float(props.get("scrollbarGap", 8) or 0))
+        bar_w = max(2.0, float(props.get("scrollbarWidth", 8) or 8))
+        if show_bar:
+            bar_w = max(2.0, min(bar_w, max(2.0, w - pad * 2 - gap - 12.0)))
+        reserve = (bar_w + gap) if show_bar else 0.0
+        body_w = max(8.0, w - pad * 2 - reserve)
+        body = QRectF(rect.x() + pad, rect.y() + body_top, body_w, body_h)
+        fs = max(1.0, float(props.get("fontSize", 14) or 14))
+        font = make_font(fs, props.get("fontFamily", "sans"), props.get("fontWeight", 500),
+                         letter_spacing=float(props.get("letterSpacing", 0) or 0))
+        metrics = QFontMetricsF(font)
+        line_h = fs * max(0.6, float(props.get("lineHeight", 1.5) or 1.5))
+        item_gap = max(0.0, float(props.get("itemGap", 8) or 0))
+        rows = []
+        top = 0.0
+        for raw in str(props.get("content", "") or "").splitlines():
+            if not raw.strip():
+                rows.append({"top": top, "lines": [], "height": line_h * 0.55})
+                top += line_h * 0.55 + item_gap
+                continue
+            lines = wrap_text(raw, metrics, max(1.0, body_w))
+            row_h = max(line_h, len(lines) * line_h)
+            rows.append({"top": top, "lines": lines, "height": row_h})
+            top += row_h + item_gap
+        total_h = max(0.0, top - item_gap) if rows else 0.0
+        max_scroll = max(0.0, total_h - body_h)
+        try:
+            offset = max(0.0, min(max_scroll, float(props.get("scrollY", 0) or 0)))
+        except (TypeError, ValueError):
+            offset = 0.0
+        track = QRectF(rect.x() + w - pad - bar_w, rect.y() + pad, bar_w, max(1.0, h - pad * 2)) if show_bar else QRectF()
+        radius = min(max(0.0, float(props.get("scrollbarRadius", 4) or 0)), bar_w / 2, track.height() / 2) if show_bar else 0.0
+        thumb = QRectF()
+        if show_bar:
+            minimum = max(1.0, min(track.height(), float(props.get("scrollbarMinThumb", 24) or 24)))
+            auto_h = track.height() if total_h <= body_h or total_h <= 0 else track.height() * (body_h / total_h)
+            auto_h = max(minimum, min(track.height(), auto_h))
+            fixed = max(0.0, float(props.get("scrollbarThumbHeight", 0) or 0))
+            thumb_h = max(1.0, min(track.height(), fixed if fixed > 0 else auto_h))
+            position = offset / max_scroll if max_scroll > 0 else 0.0
+            thumb = QRectF(track.x(), track.y() + (track.height() - thumb_h) * position, track.width(), thumb_h)
+        return {
+            "rect": rect, "pad": pad, "title": title, "subtitle": subtitle, "title_h": title_h, "subtitle_h": subtitle_h,
+            "header_content_h": header_content_h, "header_gap": header_gap, "body": body, "font": font, "ascent": metrics.ascent(),
+            "line_h": line_h, "rows": rows, "total_h": total_h, "max_scroll": max_scroll, "offset": offset,
+            "show_bar": show_bar, "track": track, "thumb": thumb, "bar_radius": radius,
+        }
+
+    @classmethod
+    def _paint_scroll(cls, p: QPainter, node: dict, rect: QRectF) -> None:
+        style, props = node["style"], node["props"]
+        path = rounded_or_cut_path(rect, style.get("corner", "round"), style.get("radius", 0))
+        cls._surface(p, style, rect, path, gradient=True, shadow=True, bevel=True)
+        m = cls.scroll_metrics(props, rect)
+        p.save()
+        p.setClipPath(path)
+        bottom_line = m["body"].top() - m["header_gap"]
+        if m["title"]:
+            p.setFont(make_font(float(props.get("titleSize", 18) or 18), props.get("fontFamily", "sans"), props.get("fontWeight", 700)))
+            p.setPen(parse_color(props.get("titleColor", "#f1f5f2")))
+            p.drawText(QRectF(rect.x() + m["pad"], rect.y() + m["pad"], rect.width() - m["pad"] * 2, m["title_h"] + 1),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), m["title"])
+        if m["subtitle"]:
+            sy = rect.y() + m["pad"] + m["title_h"] + (3.0 if m["title"] else 0.0)
+            p.setFont(make_font(float(props.get("subtitleSize", 12) or 12), props.get("fontFamily", "sans"), 400, letter_spacing=0.4))
+            p.setPen(parse_color(props.get("subtitleColor", "#8fa8b5")))
+            p.drawText(QRectF(rect.x() + m["pad"], sy, rect.width() - m["pad"] * 2, m["subtitle_h"] + 2),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextSingleLine), m["subtitle"])
+        if props.get("divider") and m["header_content_h"]:
+            p.setPen(QPen(parse_color(props.get("dividerColor", "#2c4656")), 1.0))
+            ly = rect.y() + m["pad"] + m["header_content_h"] + 4.0
+            p.drawLine(QPointF(rect.x() + m["pad"], ly), QPointF(rect.right() - m["pad"], ly))
+        body = m["body"]
+        p.save()
+        p.setClipRect(body)
+        p.setFont(m["font"])
+        p.setPen(parse_color(props.get("textColor", "#dce9ee")))
+        for row in m["rows"]:
+            row_top = body.top() + row["top"] - m["offset"]
+            if row_top + row["height"] < body.top() or row_top > body.bottom():
+                continue
+            for i, line in enumerate(row["lines"]):
+                if line:
+                    p.drawText(QPointF(body.left(), row_top + m["ascent"] + i * m["line_h"]), line)
+        p.restore()
+        if m["show_bar"]:
+            for part, color_key, color_default in ((m["track"], "scrollbarTrack", "#09121a"),
+                                                    (m["thumb"], "scrollbarThumb", "#53c6a9")):
+                part_path = rounded_or_cut_path(part, "round", m["bar_radius"])
+                p.fillPath(part_path, QBrush(parse_color(props.get(color_key, color_default))))
+                bw = float(props.get("scrollbarBorderWidth", 0) or 0)
+                bc = parse_color(props.get("scrollbarBorder", "#00000000"))
+                if bw > 0 and bc.alpha() > 0:
+                    pen = QPen(bc, bw)
+                    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin if m["bar_radius"] <= 0 else Qt.PenJoinStyle.RoundJoin)
+                    p.setPen(pen)
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawPath(part_path)
+        p.restore()
 
     @classmethod
     def _paint_shape(cls, p: QPainter, node: dict, rect: QRectF) -> None:
@@ -1098,6 +1214,9 @@ class _SvgBuilder:
             self._svg_slider(style, props, w, h)
         elif node_type == "shape":
             self._surface(style, local, gradient=True, shadow=True, border=True, shape=props.get("shape", "rect"))
+        elif node_type == "scroll":
+            self._surface(style, local, gradient=True, shadow=True, border=True)
+            self._svg_scroll(style, props, w, h)
         self.body.append("</g>")
 
     def _svg_panel(self, props, style, w, h):
@@ -1115,12 +1234,16 @@ class _SvgBuilder:
         if title:
             ts = float(props.get("titleSize", 20))
             cy += ts * 0.92
-            self.body.append(f'<text x="{x:.2f}" y="{cy:.2f}" text-anchor="{anchor}" font-family="{family},sans-serif" font-size="{ts:.2f}" font-weight="{int(props.get("fontWeight", 700))}" fill="{self._esc(props.get("titleColor", "#f1f5f2"))}">{self._esc((icon + "  " + title) if icon else title)}</text>')
+            tx = x + float(props.get("titleOffsetX", 0) or 0)
+            ty = cy + float(props.get("titleOffsetY", 0) or 0)
+            self.body.append(f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="{anchor}" font-family="{family},sans-serif" font-size="{ts:.2f}" font-weight="{int(props.get("fontWeight", 700))}" fill="{self._esc(props.get("titleColor", "#f1f5f2"))}">{self._esc((icon + "  " + title) if icon else title)}</text>')
             cy += ts * 0.43
         if subtitle:
             ss = float(props.get("subtitleSize", 12))
             cy += (3 if title else 0) + ss * 0.92
-            self.body.append(f'<text x="{x:.2f}" y="{cy:.2f}" text-anchor="{anchor}" font-family="{family},sans-serif" font-size="{ss:.2f}" fill="{self._esc(props.get("subtitleColor", "#95a7b7"))}">{self._esc(subtitle)}</text>')
+            sx = x + float(props.get("subtitleOffsetX", 0) or 0)
+            sy = cy + float(props.get("subtitleOffsetY", 0) or 0)
+            self.body.append(f'<text x="{sx:.2f}" y="{sy:.2f}" text-anchor="{anchor}" font-family="{family},sans-serif" font-size="{ss:.2f}" fill="{self._esc(props.get("subtitleColor", "#95a7b7"))}">{self._esc(subtitle)}</text>')
             cy += ss * 0.53
         if props.get("divider", False):
             ly = min(h - 4, cy + 11)
@@ -1143,7 +1266,8 @@ class _SvgBuilder:
         x = 18.0 if anchor == "start" else available / 2
         cid = self._uid("clip")
         self.defs.append(f'<clipPath id="{cid}"><path d="{clip_d}"/></clipPath>')
-        y = h / 2 + fs * 0.35
+        x += float(props.get("textOffsetX", 0) or 0)
+        y = h / 2 + fs * 0.35 + float(props.get("textOffsetY", 0) or 0)
         text = (icon + "  " + label) if icon and label else (label or icon)
         self.body.append(f'<g clip-path="url(#{cid})"><text x="{x:.2f}" y="{y:.2f}" text-anchor="{anchor}" font-family="{family},sans-serif" font-size="{fs:.2f}" font-weight="{int(props.get("fontWeight", 600))}" letter-spacing="{float(props.get("letterSpacing", 0) or 0):.2f}" fill="{self._esc(props.get("textColor", "#f1f6f3"))}">{self._esc(text)}</text></g>')
         if hotkey:
@@ -1193,7 +1317,10 @@ class _SvgBuilder:
                 self.body.append(f'<rect x="{px * cell:.2f}" y="{py * cell:.2f}" width="{cell + .05:.2f}" height="{cell + .05:.2f}" fill="{color}"/>')
             self.body.append("</g>")
         elif props.get("glyph"):
-            self.body.append(f'<text x="{w / 2:.2f}" y="{h / 2:.2f}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="{min(w, h) * 0.5:.2f}" font-weight="600" fill="{self._esc(props.get("glyphColor", "#d6e2ec"))}">{self._esc(props["glyph"])}</text>')
+            gx = w / 2 + float(props.get("glyphOffsetX", 0) or 0)
+            gy = h / 2 + float(props.get("glyphOffsetY", 0) or 0)
+            gs = float(props.get("glyphSize", 0) or 0) or min(w, h) * 0.5
+            self.body.append(f'<text x="{gx:.2f}" y="{gy:.2f}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="{gs:.2f}" font-weight="600" fill="{self._esc(props.get("glyphColor", "#d6e2ec"))}">{self._esc(props["glyph"])}</text>')
         count = props.get("count")
         if count is not None:
             try:
@@ -1202,9 +1329,11 @@ class _SvgBuilder:
                 number = 0
             if number > 1:
                 compact = style.get("bevelStyle") == "recessed"
-                fs = max(8.0 if compact else 11.0, min(w, h) * (0.4 if compact else 0.28))
+                fs = float(props.get("countSize", 0) or 0) or max(8.0 if compact else 11.0, min(w, h) * (0.4 if compact else 0.28))
                 inset = 2 if compact else 4
-                self.body.append(f'<text x="{w - inset:.2f}" y="{h - inset:.2f}" text-anchor="end" font-family="sans-serif" font-size="{fs:.2f}" font-weight="700" fill="#f7f4e8" stroke="#0b1017" stroke-width="2.4" paint-order="stroke">{number}</text>')
+                cx = w - inset + float(props.get("countOffsetX", 0) or 0)
+                cy = h - inset + float(props.get("countOffsetY", 0) or 0)
+                self.body.append(f'<text x="{cx:.2f}" y="{cy:.2f}" text-anchor="end" font-family="sans-serif" font-size="{fs:.2f}" font-weight="700" fill="#f7f4e8" stroke="#0b1017" stroke-width="2.4" paint-order="stroke">{number}</text>')
         self.body.append("</g>")
 
     def _svg_image(self, props, w, h, clip_d):
@@ -1224,15 +1353,19 @@ class _SvgBuilder:
         if has_header:
             y = ls * 0.98
             color = self._esc(props.get("labelColor", "#d8e4e6"))
+            lx = float(props.get("labelOffsetX", 0) or 0)
+            ly = y + float(props.get("labelOffsetY", 0) or 0)
+            vx = w + float(props.get("valueOffsetX", 0) or 0)
+            vy = y + float(props.get("valueOffsetY", 0) or 0)
             if show_label:
-                self.body.append(f'<text x="0" y="{y:.2f}" font-family="{self._esc(FONT_FALLBACKS["sans"][0])},sans-serif" font-size="{ls:.2f}" font-weight="600" fill="{color}">{self._esc(label)}</text>')
+                self.body.append(f'<text x="{lx:.2f}" y="{ly:.2f}" font-family="{self._esc(FONT_FALLBACKS["sans"][0])},sans-serif" font-size="{ls:.2f}" font-weight="600" fill="{color}">{self._esc(label)}</text>')
             if show_value:
                 value = props.get("value", 0)
                 try:
                     val = (str(int(value)) if float(value).is_integer() else f"{float(value):.1f}") + str(props.get("suffix", "%"))
                 except Exception:
                     val = str(value)
-                self.body.append(f'<text x="{w:.2f}" y="{y:.2f}" text-anchor="end" font-family="{self._esc(FONT_FALLBACKS["sans"][0])},sans-serif" font-size="{ls:.2f}" font-weight="600" fill="{color}">{self._esc(val)}</text>')
+                self.body.append(f'<text x="{vx:.2f}" y="{vy:.2f}" text-anchor="end" font-family="{self._esc(FONT_FALLBACKS["sans"][0])},sans-serif" font-size="{ls:.2f}" font-weight="600" fill="{color}">{self._esc(val)}</text>')
         bar = QRectF(0, header_h, w, max(1.0, h - header_h))
         d = self._shape(bar, style.get("corner", "round"), style.get("radius", 0))
         self.body.append(f'<path d="{d}" fill="{self._esc(style.get("track", "#0c131e"))}"/>')
@@ -1280,17 +1413,12 @@ class _SvgBuilder:
             self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
             fill = self._gradient(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), 0, header_h, w, rect.height())
             self.body.append(f'<rect x="0" y="{header_h:.2f}" width="{w * frac:.2f}" height="{rect.height():.2f}" fill="{fill}" clip-path="url(#{cid})"/>')
-        mc_mode = _is_hard_bevel(style)
-        flat_mode = not bool(style.get("bevel"))
-        compact = mc_mode or flat_mode
-        bw = float(style.get("borderWidth", 0) or 0)
-        if mc_mode:
-            self._svg_hard_layers(style, rect, d)
-        elif flat_mode:
-            self._svg_flat_outline(style, rect, d)
-        elif bw > 0 and parse_color(style.get("border", "#33485d")).alpha() > 0:
-            self.body.append(f'<path d="{d}" fill="none" stroke="{self._esc(style.get("border"))}" stroke-width="{bw:.2f}"/>')
-        knob_w = min(w, 12.0 if compact else max(10.0, min(22.0, rect.height() * 0.66)))
+        # v1.6.3：与PNG一致，所有滑块只保留平面填充、1px边框和细方形柄，不输出高光/阴影色带。
+        mc_mode = False
+        flat_mode = True
+        compact = True
+        self._svg_flat_outline(style, rect, d)
+        knob_w = min(w, 12.0)
         knob_rect = QRectF(frac * max(0.0, w - knob_w), header_h, knob_w, rect.height())
         knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
                           borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
@@ -1300,7 +1428,44 @@ class _SvgBuilder:
             self._svg_flat_outline(knob_style, knob_rect, knob_d)
         if text:
             family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
-            self.body.append(f'<text x="{w / 2:.2f}" y="{header_h / 2 + label_size * 0.35:.2f}" text-anchor="middle" font-family="{family},sans-serif" font-size="{label_size:.2f}" font-weight="{int(props.get("fontWeight", 600))}" fill="{self._esc(props.get("labelColor", "#eaf7f3"))}">{self._esc(text)}</text>')
+            tx = w / 2 + float(props.get("labelOffsetX", 0) or 0)
+            ty = header_h / 2 + label_size * 0.35 + float(props.get("labelOffsetY", 0) or 0)
+            self.body.append(f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="middle" font-family="{family},sans-serif" font-size="{label_size:.2f}" font-weight="{int(props.get("fontWeight", 600))}" fill="{self._esc(props.get("labelColor", "#eaf7f3"))}">{self._esc(text)}</text>')
+
+    def _svg_scroll(self, style, props, w, h):
+        rect = QRectF(0, 0, w, h)
+        m = DocumentRenderer.scroll_metrics(props, rect)
+        family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
+        if m["title"]:
+            ts = float(props.get("titleSize", 18) or 18)
+            self.body.append(f'<text x="{m["pad"]:.2f}" y="{m["pad"] + ts * 0.92:.2f}" font-family="{family},sans-serif" font-size="{ts:.2f}" font-weight="{int(props.get("fontWeight", 700))}" fill="{self._esc(props.get("titleColor", "#f1f5f2"))}">{self._esc(m["title"])}</text>')
+        if m["subtitle"]:
+            ss = float(props.get("subtitleSize", 12) or 12)
+            sy = m["pad"] + m["title_h"] + (3.0 if m["title"] else 0.0) + ss * 0.92
+            self.body.append(f'<text x="{m["pad"]:.2f}" y="{sy:.2f}" font-family="{family},sans-serif" font-size="{ss:.2f}" letter-spacing=".4" fill="{self._esc(props.get("subtitleColor", "#8fa8b5"))}">{self._esc(m["subtitle"])}</text>')
+        if props.get("divider") and m["header_content_h"]:
+            ly = m["pad"] + m["header_content_h"] + 4.0
+            self.body.append(f'<line x1="{m["pad"]:.2f}" y1="{ly:.2f}" x2="{w - m["pad"]:.2f}" y2="{ly:.2f}" stroke="{self._esc(props.get("dividerColor", "#2c4656"))}" stroke-width="1"/>')
+        body = m["body"]
+        cid = self._uid("scrollclip")
+        self.defs.append(f'<clipPath id="{cid}"><rect x="{body.x():.2f}" y="{body.y():.2f}" width="{body.width():.2f}" height="{body.height():.2f}"/></clipPath>')
+        self.body.append(f'<g clip-path="url(#{cid})" font-family="{family},sans-serif" font-size="{float(props.get("fontSize", 14) or 14):.2f}" font-weight="{int(props.get("fontWeight", 500))}" letter-spacing="{float(props.get("letterSpacing", 0) or 0):.2f}" fill="{self._esc(props.get("textColor", "#dce9ee"))}">')
+        for row in m["rows"]:
+            row_top = body.top() + row["top"] - m["offset"]
+            if row_top + row["height"] < body.top() or row_top > body.bottom():
+                continue
+            for i, line in enumerate(row["lines"]):
+                if line:
+                    self.body.append(f'<text x="{body.left():.2f}" y="{row_top + m["ascent"] + i * m["line_h"]:.2f}">{self._esc(line)}</text>')
+        self.body.append("</g>")
+        if m["show_bar"]:
+            for part, color_key, color_default in ((m["track"], "scrollbarTrack", "#09121a"), (m["thumb"], "scrollbarThumb", "#53c6a9")):
+                d = self._shape(part, "round", m["bar_radius"])
+                self.body.append(f'<path d="{d}" fill="{self._esc(props.get(color_key, color_default))}"/>')
+                bw = float(props.get("scrollbarBorderWidth", 0) or 0)
+                bc = props.get("scrollbarBorder", "#00000000")
+                if bw > 0 and parse_color(bc).alpha() > 0:
+                    self.body.append(f'<path d="{d}" fill="none" stroke="{self._esc(bc)}" stroke-width="{bw:.2f}"/>')
 
     @staticmethod
     def _split_hex_alpha(svg: str) -> str:

@@ -1069,7 +1069,7 @@ class LibraryV140Tests(GuiCase):
         panel = self.win.library_panel
         self.pump(5)
         cards = [b for b in panel.content.findChildren(QPushButton) if getattr(b, "_drag_mime", None) == LIB.LIBRARY_MIME]
-        self.assertEqual(len(cards), 23)
+        self.assertEqual(len(cards), 25)
         library_items = list(MOD.LIBRARY_ITEMS_BY_ID.values())
         long_ids = [item["id"] for item in library_items if panel._needs_wide_tile(item["label"])]
         # 除了用户截图里的4个长名控件，组合模块中的两个长名称（状态卡/快捷栏）也同样用宽卡。

@@ -98,6 +98,46 @@ def _mc_slider():
     })]
 
 
+_SCROLL_LINES = [
+    "旅者手册 · 第一章", "晨雾还没散去，营地外的石径泛着微光。整理好行囊，沿河岸向北出发。",
+    "补给清单", "干粮、清水、火把与备用绳索都收进侧袋；把最常用的物品放在伸手可及的位置。",
+    "地图与路标", "岔路口的旧木牌指向风车磨坊。穿过石桥之后，沿溪流右岸继续前行。",
+    "装备养护", "潮湿的夜晚过后要擦净金属扣件，把皮绳晾干，再检查背包的每一道缝线。",
+    "营地札记", "天色暗下来时先选背风的平地，支起帐篷，再把导火索和火种分开放稳。",
+    "沿途见闻", "山坡上开满浅蓝色小花，远处的钟楼在暮色里敲了七下。",
+    "下一步计划", "天亮后补充淡水，在正午前抵达磨坊。记得把这份清单交给留在营地的伙伴。",
+]
+_MC_SCROLL_LINES = [
+    "圆石  × 64", "橡木木板  × 32", "火把  × 48", "铁锭  × 16", "金粒  × 24", "红石粉  × 12",
+    "青金石  × 8", "玻璃瓶  × 6", "小麦种子  × 32", "皮革  × 10", "煤炭  × 20", "箭  × 64", "指南针  × 1",
+    "空地图  × 2", "热汤  × 3", "备用镐  × 1", "备用火把  × 32",
+]
+
+
+def _base_scroll():
+    return [create_node("scroll", {
+        "name": "长页内容", "frame": {"width": 380, "height": 300},
+        "props": {"title": "旅者手册", "subtitle": "滚轮上下浏览 · 右侧滚动条", "content": "\n".join(_SCROLL_LINES),
+                  "scrollbarWidth": 8, "scrollbarThumbHeight": 0},
+    })]
+
+
+def _mc_scroll():
+    return [create_node("scroll", {
+        "name": "原版长页", "frame": {"width": 340, "height": 290},
+        "style": {"fill": "#c6c6c6", "fill2": "", "gradientAngle": 180, "border": "#000000", "borderWidth": 1,
+                  "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "raised", "shadow": False,
+                  "opacity": 100, "padding": 0},
+        "props": {"title": "行囊物品栏", "subtitle": "滚动查看全部条目", "content": "\n".join(_MC_SCROLL_LINES),
+                  "titleColor": "#111111", "subtitleColor": "#3f3f3f", "textColor": "#202020", "dividerColor": "#707070",
+                  "titleSize": 18, "subtitleSize": 12, "fontSize": 14, "fontWeight": 600, "lineHeight": 1.5,
+                  "itemGap": 10, "contentPadding": 14, "divider": True,
+                  "scrollbarWidth": 10, "scrollbarGap": 8, "scrollbarRadius": 0, "scrollbarThumbHeight": 0,
+                  "scrollbarMinThumb": 28, "scrollbarTrack": "#3b3b3b", "scrollbarThumb": "#c6c6c6",
+                  "scrollbarBorder": "#000000", "scrollbarBorderWidth": 1},
+    })]
+
+
 # ---------------------------------------------------------------------------
 # 按钮快捷样式
 # ---------------------------------------------------------------------------
@@ -302,6 +342,7 @@ LIBRARY_GROUPS = [
             {"id": "base_image", "kind": "single", "label": "图片", "subtitle": "本地图片 / 多形状裁剪", "icon": "image", "keywords": "image 图片 立绘 插画 形状 裁剪 蒙版"},
             {"id": "base_progress", "kind": "single", "label": "进度条", "subtitle": "血量 / 经验 / 进度", "icon": "progress", "keywords": "progress 进度 血量 经验 条"},
             {"id": "base_slider", "kind": "single", "label": "滑块", "subtitle": "数值 / 音量 / 范围", "icon": "slider", "keywords": "slider 滑块 滑动 音量 范围 数值"},
+            {"id": "base_scroll", "kind": "single", "label": "长页内容", "subtitle": "滚轮浏览 / 自适应滚动条", "icon": "panel", "keywords": "scroll 长页 长内容 滚动 滚轮 滚动条 列表 文本 内容页"},
             {"id": "base_shape", "kind": "single", "label": "图形", "subtitle": "圆形 / 星形 / 箭头 / 心形", "icon": "shape", "keywords": "shape 形状 装饰 圆 色块 三角 菱形 五边形 六边形 星形 心形 箭头"},
         ],
     },
@@ -315,6 +356,7 @@ LIBRARY_GROUPS = [
             {"id": "lite_value_slot", "kind": "single", "label": "黑色数值槽", "subtitle": "黑底灰框 · 放等级/页签数字", "icon": "panel", "keywords": "minecraft 模组 mod 浅灰 黑色 数值槽 输入框 灰框 等级 页签 field"},
             {"id": "lite_inset_bar", "kind": "single", "label": "黑色凹入进度条", "subtitle": "我的世界 · 黑底 2px 凹入硬边", "icon": "progress", "keywords": "minecraft 我的世界 模组 mod 浅灰 黑色 凹入 长条 经验 bar 进度 进度条 slider field"},
             {"id": "mc_slider", "kind": "single", "label": "原版滑块", "subtitle": "我的世界 · 平面灰条 · 方形滑块", "icon": "slider", "keywords": "minecraft 我的世界 原版 滑块 slider 滑动 音量 范围 选项"},
+            {"id": "mc_scroll", "kind": "single", "label": "原版长页", "subtitle": "我的世界 · 灰底列表 · 可滚动", "icon": "panel", "keywords": "minecraft 我的世界 原版 长页 长内容 滚动 滚轮 滚动条 列表 物品栏 scroll"},
         ],
     },
     {
@@ -340,7 +382,8 @@ LIBRARY_GROUPS = [
 _BUILDERS = {
     "base_panel": _base_panel, "base_button": _base_button, "base_label": _base_label,
     "base_slot": _base_slot, "base_image": _base_image, "base_progress": _base_progress,
-    "base_shape": _base_shape, "base_slider": _base_slider, "mc_panel": _mc_panel, "mc_button": _mc_button, "mc_slot": _mc_slot, "mc_slider": _mc_slider,
+    "base_shape": _base_shape, "base_slider": _base_slider, "base_scroll": _base_scroll,
+    "mc_panel": _mc_panel, "mc_button": _mc_button, "mc_slot": _mc_slot, "mc_slider": _mc_slider, "mc_scroll": _mc_scroll,
     "lite_stone_button": _lite_stone_button, "lite_value_slot": _lite_value_slot, "lite_inset_bar": _lite_inset_bar,
     "style_primary": _style_primary, "style_secondary": _style_secondary,
     "style_ghost": _style_ghost, "style_danger": _style_danger, "module_menu": _module_menu,

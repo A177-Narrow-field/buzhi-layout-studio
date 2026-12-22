@@ -856,10 +856,13 @@ class Inspector(QWidget):
             self._section("滑块" if node_type == "slider" else "进度")
             self._add(make_field("标签文字（可留空）", self._line("node", "props.label", "例如：音量、灵敏度", max_length=40), self.content))
             self._add(self._range_field("滑块数值" if node_type == "slider" else "进度数值", "node", "props.value", 0, 100, "%"))
+        elif node_type == "scroll":
+            self._build_scroll_controls(node, compact=True)
         elif node_type == "shape":
             self._section("形状与颜色")
             self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
             self._add(make_field("填充色", self._color("node", "style.fill"), self.content))
+        self._build_embedded_text_layout(node, compact=True)
         self._section("位置与尺寸")
         self._build_geometry_compact(node)
         if node_type == "slot":
@@ -874,8 +877,9 @@ class Inspector(QWidget):
         # v1.2.0：恢复“内容与文字”在最前——进度条的标签/数值、按钮的文字等是首要属性，
         # 不能为了先看样式把它们推到下面。外观紧随内容，几何/图层/备注随后，响应约束仍在底部高级区。
         self._hint("先改文字与内容、外观样式，再微调位置；底部「响应约束」只影响以后更换画布比例时的归位。")
-        self._section("内容与文字")
+        self._section("长页内容与滚动" if node_type == "scroll" else "内容与文字")
         self._build_content(node)
+        self._build_embedded_text_layout(node, compact=False)
         if node_type == "slot":
             self._section("物品格阵列（拉伸）")
             self._build_slot_grid(node)
@@ -995,6 +999,141 @@ class Inspector(QWidget):
         elif node_type == "shape":
             self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
             self._hint("矩形、圆角/切角可继续调整；椭圆、三角形、菱形、多边形、星形、心形、箭头及其它矢量形状使用固定轮廓。")
+
+        elif node_type == "scroll":
+            self._build_scroll_controls(node, compact=False)
+
+    def _build_embedded_text_layout(self, node: dict, *, compact: bool) -> None:
+        """模块内嵌文字的位置与独立字号；坐标是相对默认位置的像素偏移，可负可正。"""
+        node_type, props = node["type"], node["props"]
+
+        def pair(title, key_a, key_b, tip):
+            row = self._row([
+                self._number("node", f"props.{key_a}", -20000, 20000, 1, 0, "X", " px"),
+                self._number("node", f"props.{key_b}", -20000, 20000, 1, 0, "Y", " px"),
+            ], spacing=4)
+            field = make_field(title, row, self.content)
+            field.setToolTip(tip)
+            self._add(field)
+
+        if node_type == "panel":
+            self._section("内嵌文字：位置与大小")
+            self._hint("标题、副标题是面板的内容文字，不拆成独立图层也能移动和缩放。偏移相对原排版位置，正数向右/下，负数向左/上；文字仍裁切在面板内。")
+            if compact:
+                self._add(make_field("标题 / 副标题字号", self._row([
+                    self._number("node", "props.titleSize", 6, 300, 1, 0),
+                    self._number("node", "props.subtitleSize", 6, 200, 1, 0),
+                ], spacing=4), self.content))
+            pair("标题偏移（X / Y）", "titleOffsetX", "titleOffsetY", "移动面板标题；字号见上/下方，可在完整属性里改字体、字重、颜色。")
+            pair("副标题偏移（X / Y）", "subtitleOffsetX", "subtitleOffsetY", "单独移动副标题，不改变标题和底板。")
+        elif node_type == "button":
+            self._section("内嵌文字：位置微调")
+            self._hint("按钮文字的字号、字体、字重、颜色和字距可调；这里再给文字（连同左侧图标）一个 X/Y 偏移。按键提示键帽独立留在右侧。")
+            pair("文字偏移（X / Y）", "textOffsetX", "textOffsetY", "相对按钮原文字位置的像素偏移；正数右/下，负数左/上。")
+        elif node_type in ("progress", "slider"):
+            self._section("内嵌文字：位置与大小")
+            is_slider = node_type == "slider"
+            if compact:
+                label = self._number("node", "props.labelSize", 6, 200, 1, 0)
+                field = make_field("标签 / 数值字号", label, self.content)
+                self._add(field)
+            if is_slider:
+                self._hint("滑块的标签和数值可以一起移动；字号用「标签字号」（完整属性里还可改字体、字重）。")
+                pair("文字偏移（X / Y）", "labelOffsetX", "labelOffsetY", "移动滑块上方标签/数值；默认仍在顶部居中。")
+            else:
+                self._hint("进度条上方的标签、数值可分别移动；字号用「标签字号」。")
+                pair("标签偏移（X / Y）", "labelOffsetX", "labelOffsetY", "只移动左侧进度标签。")
+                pair("数值偏移（X / Y）", "valueOffsetX", "valueOffsetY", "只移动右侧数值/百分比。")
+        elif node_type == "slot":
+            self._section("内嵌文字：位置与大小")
+            self._hint("备用字符与数量角标都能单独调坐标和字号；0 字号表示沿用随格子大小自动缩放。")
+            self._add(self._row([
+                make_field("备用字符字号（0=自动）", self._number("node", "props.glyphSize", 0, 1000, 1, 0), self.content),
+                make_field("角标字号（0=自动）", self._number("node", "props.countSize", 0, 1000, 1, 0), self.content),
+            ], spacing=6))
+            pair("备用字符偏移（X / Y）", "glyphOffsetX", "glyphOffsetY", "相对格子中心的字符偏移；正数右/下，负数左/上。")
+            pair("数量角标偏移（X / Y）", "countOffsetX", "countOffsetY", "相对右下角默认角标位置的偏移；正数右/下，负数左/上。")
+
+    def _build_scroll_controls(self, node: dict, *, compact: bool) -> None:
+        props = node["props"]
+        self._add(make_field("顶部固定标题（可留空）", self._line("node", "props.title", "例如：旅者手册", max_length=80), self.content))
+        self._add(make_field("固定副标题（可留空）", self._line("node", "props.subtitle", "可留空或写简短说明", max_length=140), self.content))
+        self._hint("长页正文每行一条，过长的行自动换行；标题/副标题固定在顶部，正文在下方随滚轮上下滚动。鼠标移到画布里的长页上滚轮即可浏览，不会缩放画布。")
+        self._add(make_field("长页正文（每行一条）", self._textarea("node", "props.content", 118, "在这里输入长页内容，每行一条…"), self.content))
+        if compact:
+            self._add(make_field("标题 / 正文字号", self._row([
+                self._number("node", "props.titleSize", 6, 300, 1, 0),
+                self._number("node", "props.fontSize", 6, 300, 1, 0),
+            ], spacing=4), self.content))
+            self._add(make_field("右侧滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content))
+            self._add(self._toggle_row("显示右侧滚动条", "node", "props.showScrollbar"))
+            self._add(make_field("当前滚动位置（px，0 = 顶部）", self._number("node", "props.scrollY", 0, 10000000, 1, 0, "", " px"), self.content))
+            reset = QPushButton("回到长页顶部", self.content)
+            reset.setObjectName("subtleButton")
+            reset.setToolTip("把当前长页滚回最上方；不会删除任何正文。")
+            reset.clicked.connect(self._scroll_to_top)
+            self._add(reset)
+        else:
+            self._section("长页文字排版")
+            self._add(self._row([
+                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
+                make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
+            ]))
+            self._add(make_field("标题 / 副标题字号", self._row([
+                self._number("node", "props.titleSize", 6, 300, 1, 0),
+                self._number("node", "props.subtitleSize", 6, 200, 1, 0),
+            ], spacing=4), self.content))
+            self._add(make_field("正文字号 / 行高（倍）", self._row([
+                self._number("node", "props.fontSize", 6, 300, 1, 0),
+                self._number("node", "props.lineHeight", 0.6, 4, 0.05, 2),
+            ], spacing=4), self.content))
+            self._add(make_field("字距 / 条目间距 / 内边距", self._row([
+                self._number("node", "props.letterSpacing", -10, 100, 0.5, 1),
+                self._number("node", "props.itemGap", 0, 500, 1, 0),
+                self._number("node", "props.contentPadding", 0, 400, 1, 0),
+            ], spacing=4), self.content))
+            self._add(self._row([
+                make_field("正文颜色", self._color("node", "props.textColor"), self.content),
+                make_field("标题颜色", self._color("node", "props.titleColor"), self.content),
+            ]))
+            self._add(self._row([
+                make_field("副标题颜色", self._color("node", "props.subtitleColor"), self.content),
+                make_field("分隔线颜色", self._color("node", "props.dividerColor"), self.content),
+            ]))
+            self._add(self._toggle_row("标题下方画分隔线", "node", "props.divider"))
+            self._section("滚动条与滚动位置")
+            self._hint("滑块高度默认按「可见区 / 全文高度」自适应；填大于 0 的固定高度才会覆盖自动值。")
+            self._add(self._row([
+                make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0), self.content),
+                make_field("与正文间距", self._number("node", "props.scrollbarGap", 0, 240, 1, 0), self.content),
+            ]))
+            self._add(self._row([
+                make_field("圆角（0=直角像素风）", self._number("node", "props.scrollbarRadius", 0, 80, 1, 0), self.content),
+                make_field("边框粗细", self._number("node", "props.scrollbarBorderWidth", 0, 24, 1, 0), self.content),
+            ]))
+            self._add(self._row([
+                make_field("最小滑块高度", self._number("node", "props.scrollbarMinThumb", 4, 4000, 1, 0), self.content),
+                make_field("滑块固定高度（0=自动）", self._number("node", "props.scrollbarThumbHeight", 0, 10000000, 1, 0), self.content),
+            ]))
+            self._add(self._row([
+                make_field("滚动条轨道色", self._color("node", "props.scrollbarTrack"), self.content),
+                make_field("滑块颜色", self._color("node", "props.scrollbarThumb"), self.content),
+            ]))
+            self._add(make_field("滑块边框颜色", self._color("node", "props.scrollbarBorder"), self.content))
+            self._add(self._toggle_row("显示右侧滚动条", "node", "props.showScrollbar"))
+            self._add(make_field("当前滚动位置（px，0 = 顶部）", self._number("node", "props.scrollY", 0, 10000000, 1, 0, "", " px"), self.content))
+            reset = QPushButton("回到长页顶部", self.content)
+            reset.setObjectName("subtleButton")
+            reset.setToolTip("把当前长页滚回最上方；不会删除任何正文。")
+            reset.clicked.connect(self._scroll_to_top)
+            self._add(reset)
+
+    def _scroll_to_top(self) -> None:
+        if self.current_id is None:
+            return
+        self.store.finish_edit()
+        self._live("node", "props.scrollY", 0, reason="property", label="回到长页顶部")
+        self.store.finish_edit()
 
     def _build_geometry(self, node: dict) -> None:
         f = node["frame"]

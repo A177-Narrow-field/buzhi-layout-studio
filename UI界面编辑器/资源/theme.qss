@@ -526,12 +526,12 @@ QFrame#unitInput:hover {
     border-color: #34495b;
 }
 QLabel#unitPrefix {
-    color: #758c96;
+    color: #a9c3c8;
     font-size: 11px;
     font-weight: 600;
     background: transparent;
     border: none;
-    padding-left: 6px;
+    padding-left: 4px;
 }
 QSpinBox#unitSpin, QDoubleSpinBox#unitSpin {
     background: transparent;

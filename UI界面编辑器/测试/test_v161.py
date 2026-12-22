@@ -47,15 +47,12 @@ class DefaultsV161Tests(unittest.TestCase):
                 self.assertNotEqual(old_cap, extreme)
                 self.assertEqual(extreme, beyond)
 
-    def test_base_slider_defaults_to_depth_and_original_slider_is_flat_with_black_outlines(self):
-        base = MOD.build_item("base_slider")[0]["style"]
-        self.assertTrue(base["bevel"])
-        self.assertEqual(base["bevelStyle"], "recessed")
-        self.assertEqual((base["border"], base["borderWidth"]), ("#000000", 1))
-        original = MOD.build_item("mc_slider")[0]["style"]
-        self.assertFalse(original["bevel"])
-        self.assertEqual(original["bevelStyle"], "soft")
-        self.assertEqual((original["border"], original["borderWidth"]), ("#000000", 1))
+    def test_both_builtin_sliders_default_to_flat_with_black_outlines(self):
+        for item_id in ("base_slider", "mc_slider"):
+            style = MOD.build_item(item_id)[0]["style"]
+            self.assertFalse(style["bevel"], item_id)
+            self.assertEqual(style["bevelStyle"], "soft", item_id)
+            self.assertEqual((style["border"], style["borderWidth"]), ("#000000", 1), item_id)
         for item_id in ("mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar"):
             with self.subTest(item=item_id):
                 style = MOD.build_item(item_id)[0]["style"]
@@ -112,34 +109,37 @@ class PixelsV161Tests(unittest.TestCase):
                     if border:
                         self.assertGreaterEqual(svg.count(f'fill="{border_color}"'), 4)
 
-    def test_base_slider_track_is_recessed_and_knob_is_raised_with_black_outline(self):
-        for pixel in (False, True):
-            with self.subTest(item="base_slider", pixel=pixel):
-                node, doc, image = self.render("base_slider", pixel=pixel)
-                w, h = node["frame"]["width"], node["frame"]["height"]
-                color = lambda x, y: image.pixelColor(x, y).name()
-                top = [color(100 + w - 10, 100 + i) for i in range(5)]
-                bottom = [color(100 + w - 10, 100 + h - 1 - i) for i in range(5)]
-                self.assertEqual(top[:3], ["#000000", "#373737", "#373737"], "base_slider recessed top")
-                self.assertEqual(bottom[:3], ["#000000", "#ffffff", "#ffffff"], "base_slider recessed bottom")
-                self.assertNotIn(top[3], ("#000000", "#373737"))
-                self.assertNotIn(bottom[3], ("#000000", "#ffffff"))
-                knob_w = max(10.0, min(22.0, h * 0.66))
-                knob_x = int(round(100 + (w - knob_w) * node["props"]["value"] / 100.0 + knob_w / 2))
-                knob_top = [color(knob_x, 100 + i) for i in range(4)]
-                knob_bottom = [color(knob_x, 100 + h - 1 - i) for i in range(4)]
-                self.assertEqual(knob_top[:3], ["#000000", "#ffffff", "#ffffff"], "base_slider raised knob top")
-                self.assertEqual(knob_bottom[:3], ["#000000", "#555555", "#555555"], "base_slider raised knob bottom")
-                self.assertEqual(knob_top[3], node["style"]["knob"])
-                self.assertEqual(knob_bottom[3], node["style"]["knob"])
-                left = [color(100 + i, 100 + h // 2) for i in range(3)]
-                right = [color(100 + w - 1 - i, 100 + h // 4) for i in range(3)]
-                self.assertEqual(left, ["#000000", "#373737", "#373737"])
-                self.assertEqual(right, ["#000000", "#ffffff", "#ffffff"])
-                svg = DocumentRenderer.export_svg(doc)
-                for fill in ("#000000", "#373737", "#ffffff", "#555555", node["style"]["knob"]):
-                    self.assertIn(f'fill="{fill}"', svg)
-                self.assertGreaterEqual(svg.count('shape-rendering="crispEdges"'), 2)
+    def test_both_slider_tracks_and_knobs_are_flat_with_black_outlines(self):
+        for item_id in ("base_slider", "mc_slider"):
+            for pixel in (False, True):
+                with self.subTest(item=item_id, pixel=pixel):
+                    node, doc, image = self.render(item_id, pixel=pixel)
+                    w, h = node["frame"]["width"], node["frame"]["height"]
+                    color = lambda x, y: image.pixelColor(x, y).name()
+                    top = [color(100 + w - 10, 100 + i) for i in range(4)]
+                    bottom = [color(100 + w - 10, 100 + h - 1 - i) for i in range(4)]
+                    self.assertEqual(top[0], "#000000", item_id + " top outline")
+                    self.assertEqual(bottom[0], "#000000", item_id + " bottom outline")
+                    self.assertEqual(top[1:], bottom[1:], item_id + " flat interior, no bright/dark band")
+                    self.assertNotIn(top[1], ("#373737", "#ffffff", "#555555"))
+                    knob_w = 12
+                    knob_x = int(round(100 + (w - knob_w) * node["props"]["value"] / 100.0 + knob_w / 2))
+                    knob_top = [color(knob_x, 100 + i) for i in range(3)]
+                    knob_bottom = [color(knob_x, 100 + h - 1 - i) for i in range(3)]
+                    self.assertEqual(knob_top, ["#000000", node["style"]["knob"], node["style"]["knob"]], item_id + " flat knob top")
+                    self.assertEqual(knob_bottom, ["#000000", node["style"]["knob"], node["style"]["knob"]], item_id + " flat knob bottom")
+                    left = [color(100 + i, 100 + h // 2) for i in range(2)]
+                    right = [color(100 + w - 1 - i, 100 + h // 4) for i in range(2)]
+                    self.assertEqual(left[0], "#000000")
+                    self.assertEqual(right[0], "#000000")
+                    self.assertNotIn(left[1], ("#ffffff", "#555555", "#373737"))
+                    self.assertNotIn(right[1], ("#ffffff", "#555555", "#373737"))
+                    svg = DocumentRenderer.export_svg(doc)
+                    for fill in ("#000000", node["style"]["knob"]):
+                        self.assertIn(f'fill="{fill}"', svg)
+                    for forbidden in ("#373737", "#ffffff", "#555555"):
+                        self.assertNotIn(f'fill="{forbidden}"', svg)
+                    self.assertEqual(svg.count('shape-rendering="crispEdges"'), 2)
 
     def test_light_mod_example_value_slot_uses_the_same_depth_language(self):
         with tempfile.TemporaryDirectory(prefix="buzhi_test_v161_example_") as folder:
@@ -237,13 +237,13 @@ class GuiV161Tests(unittest.TestCase):
 
     def test_inspector_related_fields_are_contiguous_and_geometry_owns_padding(self):
         expected = {
-            "base_slider": ["props.label", "props.value", "props.suffix", "props.labelSize", "props.fontFamily", "props.fontWeight", "props.labelColor", "props.showLabel", "props.showValue"],
+            "base_slider": ["props.label", "props.value", "props.suffix", "props.labelSize", "props.fontFamily", "props.fontWeight", "props.labelColor", "props.showLabel", "props.showValue", "props.labelOffsetX", "props.labelOffsetY"],
             "base_button": ["props.label", "props.icon", "props.hotkey", "props.fontFamily", "props.fontWeight", "props.fontSize", "props.letterSpacing", "props.align", "props.textColor", "props.action", "props.tooltip"],
             "base_label": ["props.text", "props.fontFamily", "props.fontWeight", "props.fontSize", "props.lineHeight", "props.letterSpacing", "props.italic", "props.align", "props.valign", "props.color"],
-            "mc_panel": ["props.title", "props.subtitle", "props.icon", "props.fontFamily", "props.fontWeight", "props.titleSize", "props.subtitleSize", "props.align", "props.titleColor", "props.subtitleColor", "props.showHeader", "props.divider", "props.dividerColor"],
+            "mc_panel": ["props.title", "props.subtitle", "props.icon", "props.fontFamily", "props.fontWeight", "props.titleSize", "props.subtitleSize", "props.align", "props.titleColor", "props.subtitleColor", "props.showHeader", "props.divider", "props.dividerColor", "props.titleOffsetX", "props.titleOffsetY", "props.subtitleOffsetX", "props.subtitleOffsetY"],
         }
         styles = {
-            "base_slider": ["style.track", "style.knob", "style.fill", "style.fill2", "style.gradientAngle", "style.border", "style.borderWidth", "style.corner", "style.radius", "style.bevel", "style.bevelStyle", "style.opacity"],
+            "base_slider": ["style.track", "style.knob", "style.fill", "style.fill2", "style.gradientAngle", "style.border", "style.borderWidth", "style.corner", "style.radius", "style.opacity"],
             "mc_panel": ["style.fill", "style.fill2", "style.gradientAngle", "style.border", "style.borderWidth", "style.corner", "style.radius", "style.bevel", "style.bevelStyle", "style.shadow", "style.opacity"],
         }
         for item_id, props_order in expected.items():
@@ -336,7 +336,7 @@ class GuiV161Tests(unittest.TestCase):
         return QPoint(round(center.x() + dx * math.cos(rad) - dy * math.sin(rad)),
                       round(center.y() + dx * math.sin(rad) + dy * math.cos(rad)))
 
-    def test_four_corner_outside_zones_support_photoshop_style_rotation(self):
+    def test_four_corner_diagonal_zones_support_rotation(self):
         node = self.load_one("mc_panel")
         canvas = self.win.canvas
         before_frame = copy.deepcopy(node["frame"])

@@ -63,10 +63,10 @@ class DefaultsV160Tests(unittest.TestCase):
         self.assertEqual((bar["type"], bar["style"]["track"], bar["style"]["fill"], bar["style"]["bevel"], bar["style"]["bevelStyle"]), ("progress", "#000000", "#3b3b3b", True, "recessed"))
         self.assertEqual((bar["style"]["borderWidth"], bar["props"]["value"]), (0, 64))
         groups = {group["title"]: [item["id"] for item in group["items"]] for group in MOD.LIBRARY_GROUPS}
-        self.assertEqual(groups["基础模块"], ["base_panel", "base_button", "base_label", "base_slot", "base_image", "base_progress", "base_slider", "base_shape"])
-        self.assertEqual(groups["Minecraft · 我的世界控件"], ["mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar", "mc_slider"])
+        self.assertEqual(groups["基础模块"], ["base_panel", "base_button", "base_label", "base_slot", "base_image", "base_progress", "base_slider", "base_scroll", "base_shape"])
+        self.assertEqual(groups["Minecraft · 我的世界控件"], ["mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar", "mc_slider", "mc_scroll"])
         self.assertFalse(any("浅灰模组" in title for title in groups))
-        self.assertEqual(len(MOD.LIBRARY_ITEMS_BY_ID), 23)
+        self.assertEqual(len(MOD.LIBRARY_ITEMS_BY_ID), 25)
         self.assertEqual({item[0] for item in C.SHAPE_CHOICES}, {"rect", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "octagon", "star", "heart", "arrow", "plus", "message"})
         self.assertEqual(MOD.blank_library_text(copy.deepcopy([base]))[0]["props"]["showLabel"], False)
 

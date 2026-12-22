@@ -546,23 +546,24 @@ class CanvasView(QWidget):
     def _rotation_cursor(self) -> QCursor:
         if self._rotation_cursor_cache is not None:
             return self._rotation_cursor_cache
-        pixmap = QPixmap(32, 32)
+        # v1.6.3：短弧 + 明显更大的三角箭头；高对比双描边让它在深浅画布上都清楚。
+        pixmap = QPixmap(40, 40)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        arc = QRectF(7, 7, 18, 18)
-        for width, color in ((5.0, QColor("#07171c")), (2.4, QColor("#f2fff9"))):
+        arc = QRectF(8, 8, 24, 24)
+        for width, color in ((5.2, QColor("#07171c")), (2.5, QColor("#f2fff9"))):
             pen = QPen(color, width)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawArc(arc, 30 * 16, 240 * 16)
-        arrow = QPolygonF([QPointF(22, 25), QPointF(15.4, 20.6), QPointF(15.4, 29.4)])
-        painter.setPen(QPen(QColor("#07171c"), 1.8))
+            painter.drawArc(arc, 95 * 16, 175 * 16)
+        arrow = QPolygonF([QPointF(36.5, 29.5), QPointF(21.0, 21.0), QPointF(21.0, 38.0)])
+        painter.setPen(QPen(QColor("#07171c"), 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         painter.setBrush(QColor("#f2fff9"))
         painter.drawPolygon(arrow)
         painter.end()
-        self._rotation_cursor_cache = QCursor(pixmap, 16, 16)
+        self._rotation_cursor_cache = QCursor(pixmap, 20, 20)
         return self._rotation_cursor_cache
 
     def _hit_node(self, pos: QPointF):
@@ -688,7 +689,58 @@ class CanvasView(QWidget):
             else:
                 self.setCursor(Qt.CursorShape.ArrowCursor)
 
+    def _scroll_node_at_widget(self, pos: QPointF):
+        """鼠标位于长页内容上时由它消费滚轮（即使文字上方还叠着其它注记）。"""
+        p0 = self.widget_to_doc(pos)
+        for node in reversed(self.store.doc["nodes"]):
+            if node.get("type") != "scroll" or not node.get("visible", True):
+                continue
+            f = node["frame"]
+            px, py = p0.x(), p0.y()
+            angle = float(node.get("rotation", 0) or 0)
+            if angle:
+                cx, cy = f["x"] + f["width"] / 2, f["y"] + f["height"] / 2
+                rad = math.radians(angle)
+                dx, dy = px - cx, py - cy
+                px, py = cx + dx * math.cos(rad) + dy * math.sin(rad), cy - dx * math.sin(rad) + dy * math.cos(rad)
+            if f["x"] <= px <= f["x"] + f["width"] and f["y"] <= py <= f["y"] + f["height"]:
+                return node
+        return None
+
+    def scroll_node_by(self, node_id: str, pixel_delta: float) -> bool:
+        """滚动指定长页；同一段连续滚轮合并为一步可撤销的“滚动长页内容”。"""
+        node = self.store.node(node_id)
+        if node is None or node.get("type") != "scroll":
+            return False
+        f = node["frame"]
+        bounds = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, f["width"], f["height"]))
+        current = bounds["offset"]
+        wanted = round(max(0.0, min(bounds["max_scroll"], current + float(pixel_delta))), 2)
+        if abs(wanted - float(node["props"].get("scrollY", 0) or 0)) < 0.01:
+            return False
+
+        def apply(doc):
+            target = M.get_node(doc, node_id)
+            if target is not None:
+                target["props"]["scrollY"] = wanted
+
+        changed = self.store.live_edit(apply, key=f"scroll:{node_id}", label="滚动长页内容", reason="property")
+        if changed:
+            self.update()
+        return changed
+
     def wheelEvent(self, event) -> None:
+        target = self._scroll_node_at_widget(event.position())
+        if target is not None:
+            delta = event.angleDelta().y()
+            if not delta and event.pixelDelta().y():
+                delta = event.pixelDelta().y() * 8
+            if delta:
+                props = target["props"]
+                step = max(24.0, float(props.get("fontSize", 14) or 14) * float(props.get("lineHeight", 1.5) or 1.5) * 2.0)
+                self.scroll_node_by(target["id"], -delta / 120.0 * step)
+            event.accept()
+            return
         delta = event.angleDelta().y()
         if delta:
             self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())

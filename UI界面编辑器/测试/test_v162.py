@@ -259,7 +259,7 @@ class GuiV162Tests(unittest.TestCase):
         self.pump(4)
         cards = [b for b in panel.content.findChildren(QPushButton)
                  if getattr(b, "_drag_mime", None) == LIB.LIBRARY_MIME]
-        self.assertEqual(len(cards), 23)
+        self.assertEqual(len(cards), 25)
         for card in cards:
             item_id = card._drag_payload
             with self.subTest(item=item_id):

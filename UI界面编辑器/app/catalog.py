@@ -23,9 +23,10 @@ TYPE_META = {
     "progress": {"label": "进度条", "icon": "progress", "color": "#76d8ff", "hint": "数值、进度、经验条"},
     "slider": {"label": "滑块", "icon": "slider", "color": "#84e9cc", "hint": "可拖动数值的滑块 / 音量条"},
     "shape": {"label": "图形", "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 矢量形状 / 图片蒙版"},
+    "scroll": {"label": "长页内容", "icon": "panel", "color": "#6fd7e8", "hint": "可滚轮浏览的长页，右侧带自适应滚动条"},
 }
 
-TYPE_ORDER = ["panel", "button", "label", "slot", "image", "progress", "slider", "shape"]
+TYPE_ORDER = ["panel", "button", "label", "slot", "image", "progress", "slider", "shape", "scroll"]
 
 DEFAULT_FRAME = {
     "panel": {"x": 0, "y": 0, "width": 360, "height": 220},
@@ -36,6 +37,7 @@ DEFAULT_FRAME = {
     "progress": {"x": 0, "y": 0, "width": 240, "height": 34},
     "slider": {"x": 0, "y": 0, "width": 280, "height": 54},
     "shape": {"x": 0, "y": 0, "width": 120, "height": 120},
+    "scroll": {"x": 0, "y": 0, "width": 360, "height": 300},
 }
 
 DEFAULT_STYLE = {
@@ -66,12 +68,17 @@ DEFAULT_STYLE = {
     "slider": {
         "track": "#0c131e", "fill": "#70e2bf", "fill2": "#27ad9d", "gradientAngle": 90,
         "border": "#000000", "borderWidth": 1, "radius": 0, "corner": "square",
-        "bevel": True, "bevelStyle": "recessed", "knob": "#a7ead6", "shadow": False, "opacity": 100,
+        "bevel": False, "bevelStyle": "soft", "knob": "#a7ead6", "shadow": False, "opacity": 100,
     },
     "shape": {
         "fill": "#72e2be", "fill2": "#2e9c98", "gradientAngle": 135,
         "border": "#00000000", "borderWidth": 0, "radius": 0, "corner": "square",
         "shadow": False, "opacity": 100,
+    },
+    "scroll": {
+        "fill": "#132433", "fill2": "#0c1722", "gradientAngle": 180,
+        "border": "#3c5b70", "borderWidth": 1, "radius": 10, "corner": "round",
+        "bevel": False, "bevelStyle": "soft", "shadow": True, "opacity": 100, "padding": 0,
     },
 }
 
@@ -105,6 +112,16 @@ DEFAULT_PROPS = {
         "labelSize": 14, "labelColor": "#eaf7f3", "fontFamily": "sans", "fontWeight": 600, "suffix": "%",
     },
     "shape": {"shape": "rect"},
+    "scroll": {
+        "title": "长页内容", "subtitle": "滚轮上下浏览", "content": "第一行内容\n第二行内容",
+        "fontFamily": "sans", "fontSize": 14, "fontWeight": 500, "lineHeight": 1.5, "letterSpacing": 0,
+        "titleSize": 18, "subtitleSize": 12, "textColor": "#dce9ee", "titleColor": "#f1f5f2", "subtitleColor": "#8fa8b5",
+        "itemGap": 8, "contentPadding": 16, "divider": False, "dividerColor": "#2c4656",
+        "scrollY": 0, "showScrollbar": True, "scrollbarWidth": 8, "scrollbarGap": 8,
+        "scrollbarRadius": 4, "scrollbarThumbHeight": 0, "scrollbarMinThumb": 24,
+        "scrollbarTrack": "#09121a", "scrollbarThumb": "#53c6a9", "scrollbarBorder": "#00000000",
+        "scrollbarBorderWidth": 0,
+    },
 }
 
 DEFAULT_BACKGROUND = {
@@ -142,14 +159,15 @@ STYLE_CONFIG = {
     "slot": {"fill": "槽位底色", "gradient": False, "border": True, "corner": True, "bevel": True, "shadow": False, "padding": False, "opacity": True},
     "image": {"fill": "底色", "gradient": False, "border": True, "corner": True, "bevel": False, "shadow": True, "padding": False, "opacity": True},
     "progress": {"fill": "进度色", "gradient": True, "border": True, "corner": True, "bevel": False, "shadow": False, "padding": False, "opacity": True},
-    "slider": {"fill": "进度色", "gradient": True, "border": True, "corner": True, "bevel": True, "shadow": False, "padding": False, "opacity": True},
+    "slider": {"fill": "进度色", "gradient": True, "border": True, "corner": True, "bevel": False, "shadow": False, "padding": False, "opacity": True},
     "shape": {"fill": "填充色", "gradient": True, "border": True, "corner": True, "bevel": False, "shadow": True, "padding": False, "opacity": True},
+    "scroll": {"fill": "长页底色", "gradient": True, "border": True, "corner": True, "bevel": True, "shadow": True, "padding": False, "opacity": True},
 }
 
 COLOR_STYLE_KEYS = {"fill", "fill2", "border", "track", "knob"}
 COLOR_PROP_KEYS = {
     "titleColor", "subtitleColor", "dividerColor", "textColor", "color",
-    "glyphColor", "labelColor",
+    "glyphColor", "labelColor", "scrollbarTrack", "scrollbarThumb", "scrollbarBorder",
 }
 
 FONT_CHOICES = [("sans", "现代黑体"), ("serif", "典雅宋体"), ("mono", "等宽字体")]
@@ -182,7 +200,7 @@ SCREEN_PRESETS = [
     {"id": "classic", "ratio": "4:3", "label": "经典比例", "width": 640, "height": 480, "tag": "4:3", "desc": "复古显示器、老式游戏界面"},
     {"id": "ultrawide", "ratio": "21:9", "label": "超宽屏", "width": 1680, "height": 720, "tag": "带鱼屏", "desc": "超宽游戏界面 / 电影感布局"},
     {"id": "square", "ratio": "1:1", "label": "方形画布", "width": 720, "height": 720, "tag": "1:1", "desc": "头像、启动图、方形卡片"},
-    {"id": "portrait", "ratio": "9:16", "label": "竖屏画布 · 抖音", "width": 540, "height": 960, "tag": "9:16", "desc": "手机竖屏界面、短视频与窄窗口布局"},
+    {"id": "portrait", "ratio": "9:16", "label": "竖屏画布 · 9:16", "width": 540, "height": 960, "tag": "9:16", "desc": "手机竖屏界面、信息流与窄窗口布局"},
     {"id": "portrait34", "ratio": "3:4", "label": "办公竖屏", "width": 900, "height": 1200, "tag": "3:4", "desc": "电子书、竖版海报与办公平板界面"},
     {"id": "portrait12", "ratio": "1:2", "label": "细长竖屏", "width": 720, "height": 1440, "tag": "1:2", "desc": "长图、活动页与超窄竖向界面"},
     {"id": "wide2", "ratio": "2:1", "label": "双倍宽屏", "width": 1600, "height": 800, "tag": "2:1", "desc": "超宽桌面、双栏对比与横向状态板"},

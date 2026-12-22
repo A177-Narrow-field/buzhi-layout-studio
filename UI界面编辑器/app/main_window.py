@@ -367,7 +367,7 @@ class MainWindow(QMainWindow):
         self.status_left.setObjectName("statusText")
         sl.addWidget(self.status_left)
         sl.addStretch(1)
-        hint2 = QLabel("滚轮直接缩放 · 空格拖动画布 · 方向键微调 · F1 操作提示", status)
+        hint2 = QLabel("滚轮：普通处缩放 / 长页上滚动 · 空格拖动画布 · 方向键微调 · F1 操作提示", status)
         hint2.setObjectName("statusText")
         sl.addWidget(hint2)
         layout.addWidget(status)

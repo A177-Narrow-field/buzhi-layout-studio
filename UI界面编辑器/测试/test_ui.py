@@ -119,7 +119,7 @@ class StartupLibraryTests(GuiCase):
     def test_all_library_items_add_group_undo_redo_and_unique_ids(self):
         self.replace_with_blank()
         self.assertEqual(self.win.store.doc["nodes"], [])
-        self.assertEqual(len(MOD.LIBRARY_ITEMS_BY_ID), 23)
+        self.assertEqual(len(MOD.LIBRARY_ITEMS_BY_ID), 25)
         self.assertTrue({"mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar", "base_slider", "mc_slider"} <= set(MOD.LIBRARY_ITEMS_BY_ID))
         self.assertEqual([(part := MOD.build_item(i))[0]["style"]["bevelStyle"] for i in ("lite_stone_button", "lite_inset_bar")], ["raised", "recessed"])
         self.assertEqual((MOD.build_item("lite_stone_button")[0]["frame"]["height"], MOD.build_item("lite_value_slot")[0]["style"]["fill"]), (56, "#000000"))
@@ -835,7 +835,7 @@ class DropsAndSettingsTests(GuiCase):
         self.replace_with_blank("拖放自测")
         win = self.win
         cards = win.library_panel.content.findChildren(LIB._LibraryButton)
-        self.assertEqual(len(cards), 23)
+        self.assertEqual(len(cards), 25)
         self.assertTrue(all(card._drag_mime == LIB.LIBRARY_MIME and card._drag_payload in MOD.LIBRARY_ITEMS_BY_ID for card in cards))
         sample = LIB._make_card_drag(cards[0], cards[0]._drag_mime, cards[0]._drag_payload)
         self.assertEqual(bytes(sample.mimeData().data(LIB.LIBRARY_MIME)).decode("utf-8"), cards[0]._drag_payload)

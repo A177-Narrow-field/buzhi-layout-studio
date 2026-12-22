@@ -297,7 +297,8 @@ class UnitInput(QFrame):
         if prefix:
             self.prefix_label = QLabel(prefix, self)
             self.prefix_label.setObjectName("unitPrefix")
-            self.prefix_label.setFixedWidth(16)
+            # 中文前缀（如「旋转」「列」「行」「距」）不能再塞进只够单个 X/Y 的16px里，否则会被裁到几乎看不见。
+            self.prefix_label.setFixedWidth((12 * len(prefix) + 8) if not prefix.isascii() else 16)
             self.prefix_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             layout.addWidget(self.prefix_label)
         if decimals > 0:

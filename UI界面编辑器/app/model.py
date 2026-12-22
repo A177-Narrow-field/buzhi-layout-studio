@@ -31,6 +31,27 @@ PROP_NUMBER_LIMITS = {
     "fontSize": (6, 300, False), "labelSize": (6, 200, False),
     "letterSpacing": (-10, 100, False), "lineHeight": (0.6, 4, False),
     "fontWeight": (100, 900, True), "value": (0, 100, False),
+    "textOffsetX": (-20000, 20000, False), "textOffsetY": (-20000, 20000, False),
+    "titleOffsetX": (-20000, 20000, False), "titleOffsetY": (-20000, 20000, False),
+    "subtitleOffsetX": (-20000, 20000, False), "subtitleOffsetY": (-20000, 20000, False),
+    "labelOffsetX": (-20000, 20000, False), "labelOffsetY": (-20000, 20000, False),
+    "valueOffsetX": (-20000, 20000, False), "valueOffsetY": (-20000, 20000, False),
+    "glyphOffsetX": (-20000, 20000, False), "glyphOffsetY": (-20000, 20000, False),
+    "glyphSize": (0, 1000, False), "countOffsetX": (-20000, 20000, False), "countOffsetY": (-20000, 20000, False),
+    "countSize": (0, 1000, False),
+    "itemGap": (0, 500, False), "contentPadding": (0, 400, False),
+    "scrollY": (0, 10000000, False), "scrollbarWidth": (2, 80, False), "scrollbarGap": (0, 240, False),
+    "scrollbarRadius": (0, 80, False), "scrollbarThumbHeight": (0, 10000000, False),
+    "scrollbarMinThumb": (4, 4000, False), "scrollbarBorderWidth": (0, 24, False),
+}
+
+# v1.6.3：模块内嵌文字的坐标微调属于可选字段；旧工程未设置时不凭空写入，保持原序列化完全不变。
+EMBEDDED_TEXT_OFFSETS = {
+    "panel": ("titleOffsetX", "titleOffsetY", "subtitleOffsetX", "subtitleOffsetY"),
+    "button": ("textOffsetX", "textOffsetY"),
+    "progress": ("labelOffsetX", "labelOffsetY", "valueOffsetX", "valueOffsetY"),
+    "slider": ("labelOffsetX", "labelOffsetY"),
+    "slot": ("glyphOffsetX", "glyphOffsetY", "glyphSize", "countOffsetX", "countOffsetY", "countSize"),
 }
 
 
@@ -148,7 +169,7 @@ def _normalise_props(node_type: str, raw_props) -> dict:
             else:
                 parsed = _number(value, None, 1, 99999, True)
                 out[key] = int(parsed) if parsed is not None else None
-        elif key in ("showHeader", "divider", "showLabel", "showValue", "italic"):
+        elif key in ("showHeader", "divider", "showLabel", "showValue", "italic", "showScrollbar"):
             out[key] = bool(value) if isinstance(value, (bool, int)) else default
         elif key == "suffix":
             out[key] = _str(value, default, 8)
@@ -164,6 +185,11 @@ def _normalise_props(node_type: str, raw_props) -> dict:
             out[key] = _str(value, default, 200)
         else:
             out[key] = _str(value, default, 20000)
+    # v1.6.3：内嵌文字坐标/独立字号可按需出现在任意文本型模块上；缺省使用各绘制器的原始布局。
+    for key in EMBEDDED_TEXT_OFFSETS.get(node_type, ()):
+        if key in raw_props:
+            lo, hi, integer = PROP_NUMBER_LIMITS[key]
+            out[key] = clean_number(raw_props.get(key), lo, hi, integer, 0)
     # v1.4.0：可选物品格阵配置。只有原始对象带 slotGrid 才保留；普通物品格不会凭空多字段。
     if node_type == "slot" and isinstance(raw_props.get("slotGrid"), dict):
         grid = C.normalise_slot_grid(raw_props.get("slotGrid"))
@@ -805,6 +831,12 @@ def _describe_content(node: dict) -> str:
     if node_type == "shape":
         shape = dict(C.SHAPE_CHOICES).get(p.get("shape", "rect"), "矩形")
         return f'形状：{shape}，矢量色块。'
+    if node_type == "scroll":
+        lines = str(p.get("content", "") or "").splitlines()
+        return (f'可滚轮浏览的长页：标题："{p.get("title", "")}"；副标题："{p.get("subtitle", "")}"；'
+                f'正文 {len(lines)} 个段落，每行一条并自动换行；当前纵向滚动 {p.get("scrollY", 0)} px；'
+                f'右侧滚动条{"显示" if p.get("showScrollbar") else "隐藏"}，宽 {p.get("scrollbarWidth", 8)} px，'
+                f'滑块高度{"自动按内容比例" if not float(p.get("scrollbarThumbHeight", 0) or 0) else str(p.get("scrollbarThumbHeight")) + " px" }。')
     return ""
 
 

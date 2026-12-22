@@ -479,7 +479,8 @@ class ExamplesAndBriefTests(unittest.TestCase):
         self.assertIn("不加载游戏", gray_mod["meta"]["useCase"])
         # 除“图片”需要用户自备素材外，其余节点类型都在示例里有真实用例
         covered = {n["type"] for d in docs.values() for n in d["nodes"]}
-        self.assertEqual(covered, set(C.TYPE_META) - {"image", "slider"})
+        # v1.6.3 的 scroll 是新增可滚轮长页类型，由 test_v163 专项覆盖；六份既有示例不因新增类型而改写。
+        self.assertEqual(covered, set(C.TYPE_META) - {"image", "slider", "scroll"})
         self.assertTrue(all(n["props"]["src"] == "" for d in docs.values() for n in d["nodes"] if n["type"] == "image"))
         self.assertTrue(any(n.get("note") for d in docs.values() for n in d["nodes"]))
         self.assertEqual(len({n["id"] for d in docs.values() for n in d["nodes"]}),
