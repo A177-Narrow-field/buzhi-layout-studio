@@ -1065,9 +1065,9 @@ class DropsAndSettingsTests(GuiCase):
         self.assertTrue(all(switch.isChecked() for switch in dialog.switches.values()))
         dialog.switches["show_grid"].click()
         dialog.switches["autosave"].click()
-        self.assertEqual(dialog.values(), {"show_grid": False, "snap": True, "autosave": False, "update_download_dir": ""})
+        self.assertEqual(dialog.values(), {"show_grid": False, "snap": True, "autosave": False})
         dialog.reset_defaults()
-        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""})
+        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True})
         dialog.close()
         dialog.deleteLater()
         self.pump(2)
@@ -1084,7 +1084,7 @@ class DropsAndSettingsTests(GuiCase):
         self.assertFalse(win._autosave_timer.isActive())
         self.assertIn("自动草稿已关闭", win.save_status_text.text())
         # 重读设置文件（模拟下一次启动使用的Storage），不是只改当前窗口的内存。
-        self.assertEqual(Storage(str(win.storage.data_dir)).load_settings(), {"show_grid": False, "snap": False, "autosave": False, "update_download_dir": ""})
+        self.assertEqual(Storage(str(win.storage.data_dir)).load_settings(), {"show_grid": False, "snap": False, "autosave": False})
 
         # 顶栏「设置」按钮走真实open_settings流程（仅替换模态对话框），保存三项后恢复应用。
         stub_holder = {}
@@ -1099,8 +1099,8 @@ class DropsAndSettingsTests(GuiCase):
         with mock.patch.object(MW, "SettingsDialog", StubSettings):
             win.settings_button.click()
         self.pump(2)
-        self.assertEqual(stub_holder["seen"], {"show_grid": False, "snap": False, "autosave": False, "update_download_dir": ""})
-        self.assertEqual(win.settings, {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""})
+        self.assertEqual(stub_holder["seen"], {"show_grid": False, "snap": False, "autosave": False})
+        self.assertEqual(win.settings, {"show_grid": True, "snap": True, "autosave": True})
         self.assertTrue(win.canvas.show_grid and win.canvas.snap_enabled)
         self.assertTrue(win.grid_button.isChecked() and win.snap_button.isChecked())
         self.assertTrue(win._autosave_timer.isActive())

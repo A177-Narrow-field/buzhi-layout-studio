@@ -249,7 +249,7 @@ class UpdateDialogTests(unittest.TestCase):
         self.assertFalse(dialog.install_update_button.isVisible())
         self.assertIn(APP_VERSION, dialog.update_status.text())
         self.assertEqual(called, [])
-        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""})
+        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True})
 
     def test_check_found_newer_shows_version_notes_and_install_button(self):
         dialog = self.make_dialog(checker=self.found_result, can_self_update=True)
@@ -305,94 +305,51 @@ class UpdateDialogTests(unittest.TestCase):
         # 源码模式只打开浏览器，不启动下载/替换；测试环境不真正打开外部页面。
         self.assertEqual(called, [])
 
-    def test_choose_download_directory_is_pending_and_selecting_default_clears_override(self):
-        dialog = self.make_dialog(can_self_update=True)
-        dialog.show()
-        self.pump()
-        default_dir = (self.tmp / "用户数据" / "更新").resolve()
-        self.assertEqual(dialog.current_update_directory(), default_dir)
-        self.assertEqual(dialog.choose_update_dir_button.text(), "选择下载地址…")
-        custom = self.tmp / "我的更新下载"
-        custom.mkdir()
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(custom)) as picker:
-            dialog.choose_update_dir_button.click()
-        self.assertTrue(picker.called)
-        self.assertEqual(picker.call_args.args[1], "选择更新下载地址")
-        self.assertEqual(dialog.current_update_directory(), custom.resolve())
-        self.assertEqual(dialog.values()["update_download_dir"], str(custom.resolve()))
-        self.assertIn(str(custom.resolve()), dialog.update_dir_label.toolTip())
-        self.assertIn("保留", dialog.choose_update_dir_button.toolTip())
-        # 重新选回默认目录时存空字符串，下次仍使用可自动清理的 用户数据/更新。
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(default_dir)):
-            dialog.choose_update_dir_button.click()
-        self.assertEqual(dialog.values()["update_download_dir"], "")
-        self.assertEqual(dialog.current_update_directory(), default_dir)
-        # 文件夹选择取消不改变当前设置。
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=""):
-            dialog.choose_update_dir_button.click()
-        self.assertEqual(dialog.values()["update_download_dir"], "")
-
-    def test_saved_custom_directory_is_used_for_real_download_call_and_kept_after_success(self):
-        seen = {}
+    def test_install_click_asks_download_location_every_time_and_cancel_starts_no_download(self):
+        calls = []
         quit_calls = []
-        custom = self.tmp / "下载到D盘或任意文件夹"
+        custom = self.tmp / "手动选择的下载文件夹"
         custom.mkdir()
 
         def fake_download(release, dest_dir, progress=None, cancel=None):
-            seen["version"] = release["latest"]
-            seen["dest_dir"] = Path(dest_dir)
+            calls.append(Path(dest_dir))
             path = Path(dest_dir) / "new-version.exe"
-            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"verified-new-exe")
             progress(40, 100)
             progress(100, 100)
             return path
 
         def fake_installer(path):
-            seen["installed"] = Path(path).read_bytes()
-            seen["still_there"] = Path(path).exists()
+            calls.append(("installed", Path(path).read_bytes(), Path(path).exists()))
             return 123
 
-        dialog = self.make_dialog(settings={"show_grid": True, "snap": True, "autosave": True,
-                                            "update_download_dir": str(custom)},
-                                  checker=self.found_result, downloader=fake_download, installer=fake_installer,
+        dialog = self.make_dialog(checker=self.found_result, downloader=fake_download, installer=fake_installer,
                                   can_self_update=True, quit_callback=lambda: quit_calls.append(1))
         dialog.show()
-        self.assertEqual(dialog.current_update_directory(), custom.resolve())
-        self.assertEqual(dialog.values()["update_download_dir"], str(custom.resolve()))
         dialog.check_update_button.click()
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
-        dialog.install_update_button.click()
-        self.assertTrue(self.wait_until(lambda: bool(quit_calls)))
-        self.assertEqual(seen["version"], "1.6.0")
-        self.assertEqual(seen["dest_dir"], custom.resolve())
-        self.assertEqual(seen["installed"], b"verified-new-exe")
-        self.assertTrue(seen["still_there"])  # 自选下载地址的 EXE 留给用户，不像默认缓存那样自动清理
+        # 第一次点下载后取消选择：只弹选择框，不开始下载，按钮恢复可重试，不改设置。
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value="") as picker:
+            dialog.install_update_button.click()
+            self.pump(0.05)
+        self.assertEqual(picker.call_count, 1)
+        self.assertEqual(picker.call_args.args[1], "选择更新下载位置")
+        self.assertEqual(calls, [])
+        self.assertEqual(quit_calls, [])
+        self.assertIn("已取消下载", dialog.update_status.text())
+        self.assertTrue(dialog.install_update_button.isEnabled())
+        self.assertFalse(dialog._downloading)
+        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True})
+        # 再点一次仍会手动询问；选到哪个文件夹，下载器就实际收到同一个目录，EXE 留在那里。
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(custom)) as picker2:
+            dialog.install_update_button.click()
+            self.assertTrue(self.wait_until(lambda: bool(quit_calls)))
+        self.assertEqual(picker2.call_count, 1)
+        self.assertEqual(calls[0], custom.resolve())
+        self.assertEqual(calls[1], ("installed", b"verified-new-exe", True))
         self.assertEqual(quit_calls, [1])
         self.assertIn("自动重启", dialog.update_status.text())
         self.assertFalse(dialog._downloading)
-
-    def test_main_window_persists_chosen_download_directory_not_only_dialog_memory(self):
-        storage = Storage(str(self.tmp / "真实设置保存"))
-        win = MainWindow(storage)
-        win.resize(1200, 800)
-        win.show()
-        self.pump()
-        custom = self.tmp / "自选更新保存位置"
-        custom.mkdir()
-        dialog = DLG.SettingsDialog(win.settings, win, can_self_update=False)
-        self.dialogs.append(dialog)
-        dialog.show()
-        self.pump()
-        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(custom)):
-            dialog.choose_update_dir_button.click()
-        win._store_settings(dialog)
-        self.assertEqual(win.settings["update_download_dir"], str(custom.resolve()))
-        self.assertEqual(Storage(str(storage.data_dir)).load_settings()["update_download_dir"], str(custom.resolve()))
-        self.assertEqual(win.settings["show_grid"], True)  # 原有三项偏好照常保存
-        dialog.close()
-        win.close()
-        self.pump()
 
     def test_download_failure_restores_buttons_and_keeps_old_app_running(self):
         quit_calls = []
@@ -407,7 +364,8 @@ class UpdateDialogTests(unittest.TestCase):
         dialog.show()
         dialog.check_update_button.click()
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
-        dialog.install_update_button.click()
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)):
+            dialog.install_update_button.click()
         self.assertTrue(self.wait_until(lambda: "下载失败" in dialog.update_status.text()))
         self.assertIn("模拟校验失败", dialog.update_status.text())
         self.assertTrue(dialog.check_update_button.isEnabled())
@@ -431,7 +389,8 @@ class UpdateDialogTests(unittest.TestCase):
         dialog.show()
         dialog.check_update_button.click()
         self.assertTrue(self.wait_until(lambda: dialog.install_update_button.isVisible()))
-        dialog.install_update_button.click()
+        with mock.patch.object(DLG.QFileDialog, "getExistingDirectory", return_value=str(self.tmp)):
+            dialog.install_update_button.click()
         self.assertTrue(self.wait_until(lambda: "已取消安装更新" in dialog.update_status.text()))
         self.assertEqual(calls, [])
         self.assertTrue(dialog.install_update_button.isEnabled())

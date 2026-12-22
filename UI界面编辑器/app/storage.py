@@ -27,7 +27,7 @@ from . import model as M
 from .version import APP_NAME, APP_VERSION
 
 ILLEGAL_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-DEFAULT_SETTINGS = {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""}
+DEFAULT_SETTINGS = {"show_grid": True, "snap": True, "autosave": True}
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5",
                   "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5"}
 
@@ -104,22 +104,10 @@ class Storage:
     # ------------------------------------------------------------------ 软件总设置
     @staticmethod
     def _clean_settings(raw) -> dict:
-        """只接受认识的三项布尔值与更新下载目录；损坏/缺项回到默认，不让设置阻断启动。
-
-        ``update_download_dir`` 为空表示使用默认 ``用户数据/更新``；自选值必须是绝对路径，
-        不在这里创建目录（下载时才创建，失败由更新界面提示）。
-        """
+        """只接受认识的三项布尔值；损坏/缺项回到默认，不让设置阻断启动。"""
         source = raw if isinstance(raw, dict) else {}
-        clean = {key: source[key] if isinstance(source.get(key), bool) else default
-                 for key, default in DEFAULT_SETTINGS.items() if isinstance(default, bool)}
-        raw_dir = source.get("update_download_dir")
-        selected = ""
-        if isinstance(raw_dir, str):
-            text = raw_dir.strip()
-            if text and len(text) <= 2048 and "\x00" not in text and os.path.isabs(text):
-                selected = os.path.normpath(text)
-        clean["update_download_dir"] = selected
-        return clean
+        return {key: source[key] if isinstance(source.get(key), bool) else default
+                for key, default in DEFAULT_SETTINGS.items()}
 
     def load_settings(self) -> dict:
         """读取整个软件的用户偏好；与任何工程文件独立，不继承某份文档的样式。"""

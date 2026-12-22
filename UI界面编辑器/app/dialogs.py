@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 from datetime import datetime
@@ -660,9 +659,9 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("软件总设置 · 布置工坊")
         self.setModal(True)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
-        self.resize(700, 770)
-        self.setMinimumSize(600, 700)
-        values = {"show_grid": True, "snap": True, "autosave": True, "update_download_dir": ""}
+        self.resize(700, 720)
+        self.setMinimumSize(600, 660)
+        values = {"show_grid": True, "snap": True, "autosave": True}
         values.update(settings or {})
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 20, 24, 18)
@@ -709,21 +708,12 @@ class SettingsDialog(QDialog):
             storage = getattr(parent, "storage", None)
             data_dir = getattr(storage, "data_dir", None) or (Path(__file__).resolve().parent.parent / "用户数据")
         self._update_data_dir = Path(data_dir)
-        self._default_update_dir = (self._update_data_dir / U.UPDATE_DIR_NAME).resolve()
-        saved_dir = values.get("update_download_dir", "")
-        self._update_download_dir = ""
-        if isinstance(saved_dir, str) and saved_dir.strip() and os.path.isabs(saved_dir.strip()):
-            try:
-                chosen = Path(saved_dir.strip()).resolve()
-                if os.path.normcase(str(chosen)) != os.path.normcase(str(self._default_update_dir)):
-                    self._update_download_dir = str(chosen)
-            except OSError:
-                self._update_download_dir = ""
         self._available_update: dict | None = None
         self._check_task: _UpdateTask | None = None
         self._download_task: _UpdateTask | None = None
         self._downloading = False
         self._restarting = False
+        self._active_update_dir: Path | None = None
 
         update_title = QLabel("版本更新", self)
         update_title.setObjectName("dialogSectionTitle")
@@ -739,7 +729,7 @@ class SettingsDialog(QDialog):
         update_texts.setSpacing(3)
         self.update_title_label = QLabel(f"布置工坊 v{APP_VERSION}", update_card)
         self.update_title_label.setObjectName("settingsRowTitle")
-        update_desc = QLabel("检查 GitHub Releases 上的最新版本。默认存到用户数据/更新并自动清理；自选下载地址的 EXE 会保留。", update_card)
+        update_desc = QLabel("检查 GitHub Releases 上的最新版本。点「下载并安装更新」后手动选择保存位置，更新包会留在所选文件夹。", update_card)
         update_desc.setObjectName("settingsRowDesc")
         update_desc.setWordWrap(True)
         update_texts.addWidget(self.update_title_label)
@@ -752,25 +742,6 @@ class SettingsDialog(QDialog):
         self.check_update_button.clicked.connect(self.start_update_check)
         update_head.addWidget(self.check_update_button, 0, Qt.AlignmentFlag.AlignVCenter)
         update_layout.addLayout(update_head)
-
-        destination_row = QHBoxLayout()
-        destination_row.setSpacing(8)
-        destination_tag = QLabel("下载到", update_card)
-        destination_tag.setStyleSheet("color:#8ea3aa; font-size:12px;")
-        destination_row.addWidget(destination_tag)
-        self.update_dir_label = QLabel(update_card)
-        self.update_dir_label.setObjectName("settingsRowDesc")
-        self.update_dir_label.setStyleSheet("color:#b8cdca; background-color:#0d171f; border:1px solid #223a46; border-radius:6px; padding:4px 8px;")
-        self.update_dir_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.update_dir_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        destination_row.addWidget(self.update_dir_label, 1)
-        self.choose_update_dir_button = QPushButton("选择下载地址…", update_card)
-        self.choose_update_dir_button.setObjectName("subtleButton")
-        self.choose_update_dir_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.choose_update_dir_button.clicked.connect(self.choose_update_directory)
-        destination_row.addWidget(self.choose_update_dir_button)
-        update_layout.addLayout(destination_row)
-        self._refresh_update_dir_label()
 
         self.update_status = QLabel(f"当前版本 v{APP_VERSION}。点击「检查版本更新」查看是否有新版本。", update_card)
         self.update_status.setObjectName("settingsRowDesc")
@@ -835,55 +806,26 @@ class SettingsDialog(QDialog):
         outer.addLayout(footer)
 
     def values(self) -> dict:
-        values = {key: switch.isChecked() for key, switch in self.switches.items()}
-        values["update_download_dir"] = self._update_download_dir
-        return values
+        return {key: switch.isChecked() for key, switch in self.switches.items()}
 
     def reset_defaults(self) -> None:
         for switch in self.switches.values():
             switch.setChecked(True)
 
     # ------------------------------------------------------------------ 版本更新
-    def current_update_directory(self) -> Path:
-        """当前下载目录：空设置走默认 用户数据/更新；自选目录用保存的绝对路径。"""
-        if self._update_download_dir:
-            return Path(self._update_download_dir)
-        return self._default_update_dir
-
-    def _refresh_update_dir_label(self) -> None:
-        full = str(self.current_update_directory())
-        # 长路径在卡片内居中省略显示；完整路径在悬停提示和保存设置后的设置.json里。
-        self.update_dir_label.setText(self.update_dir_label.fontMetrics().elidedText(
-            full, Qt.TextElideMode.ElideMiddle, 370))
-        self.update_dir_label.setToolTip(full)
-        tip = ("默认下载目录（下载的 EXE 安装后自动清理）。\n点击选择其他文件夹；选择后点「保存设置」记住，"
-               "下载的更新 EXE 会留在自选文件夹。")
-        if self._update_download_dir:
-            tip = "自选下载目录：下载的更新 EXE 会保留在这里。\n点击可改选其他文件夹；选择后点「保存设置」记住。"
-        self.update_dir_label.setAccessibleName("更新下载地址：" + full)
-        self.choose_update_dir_button.setToolTip(tip)
-
-    def choose_update_directory(self) -> None:
-        """原生文件夹选择框；挂起选择，点「保存设置」时随其他偏好一起持久化。"""
-        if self._downloading:
-            return
-        start = self.current_update_directory()
-        if not start.is_dir():
-            downloads = Path.home() / "Downloads"
-            start = downloads if downloads.is_dir() else Path.home()
+    def choose_update_download_location(self) -> Path | None:
+        """每次点下载时弹出原生文件夹选择框；取消返回 None，不创建目录、不下载。"""
+        downloads = Path.home() / "Downloads"
+        start = downloads if downloads.is_dir() else Path.home()
         chosen = QFileDialog.getExistingDirectory(
-            self, "选择更新下载地址", str(start), QFileDialog.Option.ShowDirsOnly)
+            self, "选择更新下载位置", str(start), QFileDialog.Option.ShowDirsOnly)
         if not chosen:
-            return
+            return None
         try:
             picked = Path(chosen).resolve()
         except OSError:
-            return
-        if os.path.normcase(str(picked)) == os.path.normcase(str(self._default_update_dir)):
-            self._update_download_dir = ""
-        else:
-            self._update_download_dir = str(picked)
-        self._refresh_update_dir_label()
+            return None
+        return picked if picked.is_dir() else None
 
     def _set_update_status(self, text: str, tone: str = "muted") -> None:
         colors = {"muted": "#8ea3aa", "found": "#9aefd2", "error": "#ffb08a", "busy": "#d7e5e3"}
@@ -970,20 +912,25 @@ class SettingsDialog(QDialog):
         release = self._available_update
         if release is None or self._downloading:
             return
+        # 手动选这次下载到哪里；取消选择就完全不开始下载。
+        chosen_dir = self.choose_update_download_location()
+        if chosen_dir is None:
+            self._set_update_status("已取消下载：没有选择保存位置，旧版本未改动。", "muted")
+            return
+        self._active_update_dir = chosen_dir
         self._downloading = True
         self._restarting = False
         self.check_update_button.setEnabled(False)
         self.open_release_button.setEnabled(False)
         self.install_update_button.setEnabled(False)
         self.install_update_button.setText("正在下载…")
-        self.choose_update_dir_button.setEnabled(False)
         self.ok_button.setEnabled(False)
         self.update_progress.setRange(0, 0)
         self.update_progress.setValue(0)
         self.update_progress.show()
         self._set_update_status("正在下载更新并校验 SHA-256…", "busy")
         task = _UpdateTask(lambda progress, cancel: self._downloader(
-            release, self.current_update_directory(), progress=progress, cancel=cancel))
+            release, chosen_dir, progress=progress, cancel=cancel))
         task.progress.connect(self._on_download_progress)
         task.succeeded.connect(self._on_download_done)
         task.failed.connect(self._on_download_failed)
@@ -1012,7 +959,6 @@ class SettingsDialog(QDialog):
         self.check_update_button.setEnabled(True)
         self.check_update_button.setText("重新检查")
         self.open_release_button.setEnabled(True)
-        self.choose_update_dir_button.setEnabled(True)
         self.ok_button.setEnabled(True)
         if self._available_update is not None:
             self.install_update_button.setText("下载并安装更新")
