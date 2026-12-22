@@ -155,7 +155,7 @@ class DraftTemplateTests(unittest.TestCase):
         self.assertEqual(self.s.add_template("   ", nodes)["name"], "未命名组合")
 
     def test_global_settings_defaults_roundtrip_and_corrupt_fallback(self):
-        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(self.s.load_settings(), {"show_grid": False, "snap": True, "autosave": True})
         self.assertFalse(self.s.settings_path.exists())  # 只读默认不创建文件，不改用户目录
         saved = self.s.save_settings({"show_grid": False, "snap": "不对", "autosave": False, "无关字段": 123})
         expected = {"show_grid": False, "snap": True, "autosave": False}
@@ -164,10 +164,10 @@ class DraftTemplateTests(unittest.TestCase):
         self.assertEqual(json.loads(self.s.settings_path.read_text(encoding="utf-8")), expected)
         # 设置属于软件数据目录，不是某个工程/草稿；损坏也只回默认并记录，不打断启动。
         self.s.settings_path.write_text("{broken", encoding="utf-8")
-        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(self.s.load_settings(), {"show_grid": False, "snap": True, "autosave": True})
         self.assertTrue(self.s.log_path.exists())
         self.s.settings_path.write_text(json.dumps([True, False]), encoding="utf-8")
-        self.assertEqual(self.s.load_settings(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(self.s.load_settings(), {"show_grid": False, "snap": True, "autosave": True})
     def test_corrupt_templates_do_not_break_library(self):
         self.s.templates_path.write_text("broken", encoding="utf-8")
         self.assertEqual(self.s.load_templates(), [])
@@ -193,8 +193,8 @@ class ExamplesAndPathsTests(unittest.TestCase):
     def test_examples_index_and_safe_loading(self):
         entries = self.s.list_examples()
         self.assertEqual(len(entries), 6)
-        self.assertEqual(entries[0]["file"], "01-星港远征-主菜单.cui.json")
-        self.assertEqual([e["title"] for e in entries][1:3], ["原版灰 · 工作台与背包", "浅灰模组 · 契魂台点数面板（无物品格）"])
+        self.assertEqual(entries[0]["file"], "05-原版灰-工作台与背包.cui.json")
+        self.assertEqual([e["title"] for e in entries], ["原版灰 · 工作台与背包", "星港远征 · 主菜单", "浅灰模组 · 契魂台点数面板（无物品格）", "旅者行囊 · 背包界面", "静屿 · 偏好设置", "边界之外 · 任务 HUD"])
         self.assertEqual([e["title"] for e in entries][4], "静屿 · 偏好设置")
         self.assertEqual(entries[-1]["title"], "边界之外 · 任务 HUD")
         gray_mod = self.s.load_example(entries[2]["file"])

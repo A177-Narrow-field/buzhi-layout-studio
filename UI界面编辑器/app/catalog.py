@@ -21,10 +21,11 @@ TYPE_META = {
     "slot": {"label": "物品格", "icon": "slot", "color": "#ffb477", "hint": "游戏物品槽 / 图标格"},
     "image": {"label": "图片", "icon": "image", "color": "#c5a8ff", "hint": "本地图片，自动嵌入工程"},
     "progress": {"label": "进度条", "icon": "progress", "color": "#76d8ff", "hint": "数值、进度、经验条"},
-    "shape": {"label": "图形", "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 圆形 / 光斑"},
+    "slider": {"label": "滑块", "icon": "slider", "color": "#84e9cc", "hint": "可拖动数值的滑块 / 音量条"},
+    "shape": {"label": "图形", "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 矢量形状 / 图片蒙版"},
 }
 
-TYPE_ORDER = ["panel", "button", "label", "slot", "image", "progress", "shape"]
+TYPE_ORDER = ["panel", "button", "label", "slot", "image", "progress", "slider", "shape"]
 
 DEFAULT_FRAME = {
     "panel": {"x": 0, "y": 0, "width": 360, "height": 220},
@@ -33,36 +34,43 @@ DEFAULT_FRAME = {
     "slot": {"x": 0, "y": 0, "width": 44, "height": 44},
     "image": {"x": 0, "y": 0, "width": 180, "height": 120},
     "progress": {"x": 0, "y": 0, "width": 240, "height": 34},
+    "slider": {"x": 0, "y": 0, "width": 280, "height": 54},
     "shape": {"x": 0, "y": 0, "width": 120, "height": 120},
 }
 
 DEFAULT_STYLE = {
     "panel": {
         "fill": "#1a2434", "fill2": "#111927", "gradientAngle": 145,
-        "border": "#40536b", "borderWidth": 1, "radius": 14, "corner": "round",
+        "border": "#40536b", "borderWidth": 1, "radius": 0, "corner": "square",
         "bevel": False, "bevelStyle": "soft", "shadow": True, "opacity": 100, "padding": 22,
     },
     "button": {
         "fill": "#26384e", "fill2": "#1a283b", "gradientAngle": 180,
-        "border": "#4a617d", "borderWidth": 1, "radius": 10, "corner": "round",
+        "border": "#4a617d", "borderWidth": 1, "radius": 0, "corner": "square",
         "bevel": False, "bevelStyle": "soft", "shadow": False, "opacity": 100,
     },
     "label": {"opacity": 100},
     "slot": {
         "fill": "#111924", "border": "#53657c", "borderWidth": 2,
-        "radius": 4, "corner": "round", "bevel": True, "bevelStyle": "soft", "opacity": 100,
+        "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "soft", "opacity": 100,
     },
     "image": {
         "fill": "#0f1722", "border": "#344459", "borderWidth": 1,
-        "radius": 10, "corner": "round", "shadow": False, "opacity": 100,
+        "radius": 0, "corner": "square", "shadow": False, "opacity": 100,
     },
     "progress": {
         "track": "#0c131e", "fill": "#70e2bf", "fill2": "#27ad9d", "gradientAngle": 90,
-        "border": "#33485d", "borderWidth": 1, "radius": 6, "corner": "round", "opacity": 100,
+        "border": "#33485d", "borderWidth": 1, "radius": 0, "corner": "square",
+        "bevel": False, "bevelStyle": "soft", "opacity": 100,
+    },
+    "slider": {
+        "track": "#0c131e", "fill": "#70e2bf", "fill2": "#27ad9d", "gradientAngle": 90,
+        "border": "#33485d", "borderWidth": 1, "radius": 0, "corner": "square",
+        "bevel": False, "bevelStyle": "soft", "knob": "#effff8", "shadow": False, "opacity": 100,
     },
     "shape": {
         "fill": "#72e2be", "fill2": "#2e9c98", "gradientAngle": 135,
-        "border": "#00000000", "borderWidth": 0, "radius": 20, "corner": "round",
+        "border": "#00000000", "borderWidth": 0, "radius": 0, "corner": "square",
         "shadow": False, "opacity": 100,
     },
 }
@@ -87,10 +95,14 @@ DEFAULT_PROPS = {
     "slot": {
         "assetId": "", "glyph": "", "count": None, "glyphColor": "#d6e2ec",
     },
-    "image": {"src": "", "alt": "", "fit": "contain"},
+    "image": {"src": "", "alt": "", "fit": "contain", "shape": "rect"},
     "progress": {
         "value": 64, "label": "", "showLabel": True, "showValue": True,
         "labelSize": 12, "labelColor": "#d8e4e6", "suffix": "%",
+    },
+    "slider": {
+        "value": 50, "label": "滑块", "showLabel": True, "showValue": True,
+        "labelSize": 14, "labelColor": "#eaf7f3", "fontFamily": "sans", "fontWeight": 600, "suffix": "%",
     },
     "shape": {"shape": "rect"},
 }
@@ -130,10 +142,11 @@ STYLE_CONFIG = {
     "slot": {"fill": "槽位底色", "gradient": False, "border": True, "corner": True, "bevel": True, "shadow": False, "padding": False, "opacity": True},
     "image": {"fill": "底色", "gradient": False, "border": True, "corner": True, "bevel": False, "shadow": True, "padding": False, "opacity": True},
     "progress": {"fill": "进度色", "gradient": True, "border": True, "corner": True, "bevel": False, "shadow": False, "padding": False, "opacity": True},
+    "slider": {"fill": "进度色", "gradient": True, "border": True, "corner": True, "bevel": True, "shadow": False, "padding": False, "opacity": True},
     "shape": {"fill": "填充色", "gradient": True, "border": True, "corner": True, "bevel": False, "shadow": True, "padding": False, "opacity": True},
 }
 
-COLOR_STYLE_KEYS = {"fill", "fill2", "border", "track"}
+COLOR_STYLE_KEYS = {"fill", "fill2", "border", "track", "knob"}
 COLOR_PROP_KEYS = {
     "titleColor", "subtitleColor", "dividerColor", "textColor", "color",
     "glyphColor", "labelColor",
@@ -153,7 +166,12 @@ ALIGN_CHOICES = {
 VALIGN_CHOICES = [("top", "靠上"), ("middle", "居中"), ("bottom", "靠下")]
 CONSTRAINT_H = [("left", "靠左"), ("center", "居中"), ("right", "靠右"), ("stretch", "拉伸")]
 CONSTRAINT_V = [("top", "靠上"), ("middle", "居中"), ("bottom", "靠下"), ("stretch", "拉伸")]
-SHAPE_CHOICES = [("rect", "矩形"), ("ellipse", "椭圆")]
+SHAPE_CHOICES = [
+    ("rect", "矩形"), ("ellipse", "椭圆"), ("triangle", "三角形"), ("diamond", "菱形"),
+    ("pentagon", "五边形"), ("hexagon", "六边形"), ("octagon", "八边形"), ("star", "五角星"),
+    ("heart", "心形"), ("arrow", "右箭头"), ("plus", "十字"), ("message", "气泡"),
+]
+SHAPE_KEYS = {key for key, _label in SHAPE_CHOICES}
 IMAGE_FIT_CHOICES = [("contain", "完整显示"), ("cover", "填满裁切"), ("fill", "拉伸填满")]
 BG_CHOICES = [("gradient", "渐变"), ("solid", "纯色"), ("transparent", "透明")]
 
@@ -270,6 +288,7 @@ def create_node(node_type: str, overrides: dict | None = None) -> dict:
         "locked": overrides.pop("locked", False),
         "lockAspect": overrides.pop("lockAspect", node_type == "slot"),
         "note": overrides.pop("note", ""),
+        "rotation": overrides.pop("rotation", 0),
         "style": {**copy.deepcopy(DEFAULT_STYLE[node_type]), **overrides.pop("style", {})},
         "props": {**copy.deepcopy(DEFAULT_PROPS[node_type]), **overrides.pop("props", {})},
     }

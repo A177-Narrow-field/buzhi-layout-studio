@@ -109,6 +109,10 @@ def _normalise_style(node_type: str, raw_style) -> dict:
             out[key] = clean_number(value, lo, hi, integer, default)
         else:
             out[key] = copy.deepcopy(default)
+    if node_type in ("progress", "shape") and isinstance(raw_style, dict):
+        for key in ("bevel", "bevelStyle"):
+            if key not in raw_style:
+                out.pop(key, None)
     return out
 
 
@@ -133,7 +137,7 @@ def _normalise_props(node_type: str, raw_props) -> dict:
             choices = {item[0] for item in C.VALIGN_CHOICES}
             out[key] = value if value in choices else default
         elif key == "shape":
-            out[key] = value if value in ("rect", "ellipse") else default
+            out[key] = value if value in C.SHAPE_KEYS else default
         elif key == "fit":
             out[key] = value if value in ("contain", "cover", "fill") else default
         elif key == "assetId":
@@ -165,6 +169,8 @@ def _normalise_props(node_type: str, raw_props) -> dict:
         grid = C.normalise_slot_grid(raw_props.get("slotGrid"))
         if grid is not None:
             out["slotGrid"] = grid
+    if node_type == "image" and "shape" not in raw_props:
+        out.pop("shape", None)
     return out
 
 
@@ -203,7 +209,7 @@ def normalise_node(raw_node, seen_ids: set | None = None) -> dict:
         "v": v if v in ("top", "middle", "bottom", "stretch") else "top",
     }
     name = _str(raw_node.get("name"), "", 80).strip() or C.TYPE_META[node_type]["label"]
-    return {
+    node = {
         "id": node_id,
         "type": node_type,
         "name": name,
@@ -216,6 +222,9 @@ def normalise_node(raw_node, seen_ids: set | None = None) -> dict:
         "style": _normalise_style(node_type, raw_node.get("style")),
         "props": _normalise_props(node_type, raw_node.get("props")),
     }
+    if "rotation" in raw_node:
+        node["rotation"] = clean_number(raw_node.get("rotation"), -360, 360, False, 0)
+    return node
 
 
 def _normalise_background(raw) -> dict:
@@ -443,16 +452,27 @@ def selected_nodes(doc: dict, ids) -> list:
     return [node for node in doc.get("nodes", []) if node.get("id") in wanted]
 
 
+def rotated_corners(frame: dict, rotation) -> list[tuple[float, float]]:
+    x, y, w, h = (float(frame[k]) for k in ("x", "y", "width", "height"))
+    angle = float(rotation or 0)
+    if not angle:
+        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    rad = math.radians(angle)
+    cos, sin = math.cos(rad), math.sin(rad)
+    cx, cy = x + w / 2, y + h / 2
+    return [(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+            for dx, dy in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))]
+
+
 def selection_bounds(doc: dict, ids) -> dict | None:
     nodes = [n for n in selected_nodes(doc, ids) if n.get("visible", True)]
     if not nodes:
         nodes = selected_nodes(doc, ids)
     if not nodes:
         return None
-    left = min(n["frame"]["x"] for n in nodes)
-    top = min(n["frame"]["y"] for n in nodes)
-    right = max(n["frame"]["x"] + n["frame"]["width"] for n in nodes)
-    bottom = max(n["frame"]["y"] + n["frame"]["height"] for n in nodes)
+    corners = [point for n in nodes for point in rotated_corners(n["frame"], n.get("rotation", 0))]
+    xs, ys = [p[0] for p in corners], [p[1] for p in corners]
+    left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
     return {"x": left, "y": top, "width": right - left, "height": bottom - top}
 
 
@@ -774,15 +794,17 @@ def _describe_content(node: dict) -> str:
         return "；".join(bits) + "。"
     if node_type == "image":
         src = "已嵌入本地图片（base64）" if p.get("src") else "尚未选择图片"
-        return f'alt="{p.get("alt", "")}"；显示方式={p.get("fit")}；{src}。'
-    if node_type == "progress":
-        bits = [f'进度 {p["value"]}{p.get("suffix", "%")}']
+        shape = dict(C.SHAPE_CHOICES).get(p.get("shape", "rect"), "矩形")
+        return f'alt="{p.get("alt", "")}"；显示方式={p.get("fit")}；裁剪形状={shape}；{src}。'
+    if node_type in ("progress", "slider"):
+        bits = [f'{"滑块" if node_type == "slider" else "进度"} {p["value"]}{p.get("suffix", "%")}']
         if p.get("label"):
             bits.append(f'标签："{p["label"]}"')
         bits.append(f'显示标签={"是" if p.get("showLabel") else "否"}，显示数值={"是" if p.get("showValue") else "否"}')
         return "；".join(bits) + "。"
     if node_type == "shape":
-        return f'形状：{"椭圆" if p.get("shape") == "ellipse" else "矩形（可切角/圆角）"}，纯装饰色块。'
+        shape = dict(C.SHAPE_CHOICES).get(p.get("shape", "rect"), "矩形")
+        return f'形状：{shape}，矢量色块。'
     return ""
 
 
@@ -875,7 +897,7 @@ def build_ai_brief(doc: dict, *, include_json: bool = True, pretty_json: str | N
         p = node["props"]
         label = C.TYPE_META[node["type"]]["label"]
         lines += ["", f'### {seq}. {node["name"]} · {label} (`{node["id"]}`)',
-                  f'- 位置与尺寸：x={f["x"]}，y={f["y"]}，width={f["width"]}，height={f["height"]}；在 nodes 数组中第 {layer_index + 1} 层（由底到顶，数字越大越靠上）。',
+                  f'- 位置与尺寸：x={f["x"]}，y={f["y"]}，width={f["width"]}，height={f["height"]}，rotation={node.get("rotation", 0)}°；在 nodes 数组中第 {layer_index + 1} 层（由底到顶，数字越大越靠上）。',
                   f'- 对齐约束：水平={_CONSTRAINT_ZH["h"][node["constraints"]["h"]]}；垂直={_CONSTRAINT_ZH["v"][node["constraints"]["v"]]}；锁定宽高比={"是" if node.get("lockAspect") else "否"}。',
                   f'- 内容：{_describe_content(node)}',
                   f'- 样式要点：{_describe_style(node)}']

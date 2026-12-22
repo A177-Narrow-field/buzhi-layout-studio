@@ -36,6 +36,8 @@ from app.storage import Storage
 
 
 class GuiCase(unittest.TestCase):
+    preload_example = "01-星港远征-主菜单.cui.json"
+
     def setUp(self):
         self.app = get_app()
         self._tmp = tempfile.TemporaryDirectory(prefix="buzhi_test_gui_")
@@ -48,6 +50,9 @@ class GuiCase(unittest.TestCase):
         self.win.resize(1460, 920)
         self.win.show()
         self.pump(8)
+        if self.preload_example:
+            self.win._replace_document(self.storage.load_example(self.preload_example), project_id=None, dirty=False, save_status="example")
+            self.pump(5)
         # v1.4.0：软件默认精简。历史的完整属性回归都在“完整”模式下检查，另开新用例专测默认精简。
         self.default_inspector_mode = self.win.inspector.mode
         self.win.inspector.set_mode("full")
@@ -90,25 +95,32 @@ class GuiCase(unittest.TestCase):
 
 
 class StartupLibraryTests(GuiCase):
-    def test_startup_loads_first_example_without_marking_dirty(self):
-        self.assertEqual(self.win.store.doc["meta"]["name"], "星港远征 · 主菜单")
-        self.assertEqual(len(self.win.store.doc["nodes"]), 30)
-        self.assertEqual(self.win.store.save_status, "example")
+    preload_example = None
+
+    def test_startup_is_blank_16_9_without_marking_dirty(self):
+        self.assertEqual(self.win.store.doc["meta"]["name"], "未命名布局")
+        self.assertEqual(len(self.win.store.doc["nodes"]), 0)
+        self.assertEqual(self.win.store.save_status, "new")
         self.assertFalse(self.win.store.dirty)
         self.assertEqual(self.win.inspector.header_title.text(), "画布设置")
         use_case_edit = self.binding("meta", "useCase", "line")
-        self.assertEqual(use_case_edit.cursorPosition(), 0)  # 长用途说明从开头显示，不被滚到末尾
+        self.assertEqual(use_case_edit.cursorPosition(), 0)
         self.assertIn("960 × 540", self.win.ratio_button.text())
-        self.assertEqual(len(self.win.layers_panel.rows), 30)
+        self.assertIn("16:9", self.win.ratio_button.text())
+        self.assertEqual(len(self.win.layers_panel.rows), 0)
         self.assertGreater(self.win.canvas.zoom, 0.5)
-        self.assertTrue(self.win.grid_button.isChecked())
+        self.assertFalse(self.win.grid_button.isChecked())
+        self.assertFalse(self.win.canvas.show_grid)
         self.assertTrue(self.win.snap_button.isChecked())
+        self.assertEqual(self.win.blank_button.text().strip(), "空白工程")
+        self.assertTrue(self.win.blank_button.isVisible())
+        self.assertEqual(self.win.storage.list_examples()[0]["title"], "原版灰 · 工作台与背包")
 
     def test_all_library_items_add_group_undo_redo_and_unique_ids(self):
         self.replace_with_blank()
         self.assertEqual(self.win.store.doc["nodes"], [])
-        self.assertEqual(len(MOD.LIBRARY_ITEMS_BY_ID), 21)  # 7基础+3原版+3浅灰模组+4按钮样式+4组合
-        self.assertTrue({"mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar"} <= set(MOD.LIBRARY_ITEMS_BY_ID))
+        self.assertEqual(len(MOD.LIBRARY_ITEMS_BY_ID), 23)
+        self.assertTrue({"mc_panel", "mc_button", "mc_slot", "lite_stone_button", "lite_value_slot", "lite_inset_bar", "base_slider", "mc_slider"} <= set(MOD.LIBRARY_ITEMS_BY_ID))
         self.assertEqual([(part := MOD.build_item(i))[0]["style"]["bevelStyle"] for i in ("lite_stone_button", "lite_inset_bar")], ["raised", "recessed"])
         self.assertEqual((MOD.build_item("lite_stone_button")[0]["frame"]["height"], MOD.build_item("lite_value_slot")[0]["style"]["fill"]), (56, "#000000"))
         expected_total = 0
@@ -302,9 +314,8 @@ class InspectorEditingTests(GuiCase):
         self.pump(2)
         self.assertEqual(self.win.store.past[-1]["label"], "编辑属性")
         self.assertTrue(self.win.store.can_undo)
-        # v1.1.0：外观在最上面，高级响应约束排在下方；直角有显式第三选项，旧默认圆角仍选中。
         corner = self.binding("node", "style.corner", "segmented")
-        self.assertEqual(corner.value(), "round")
+        self.assertEqual(corner.value(), "square")
         self.assertEqual(set(corner._buttons), {"square", "round", "cut"})
         constraint = self.binding("node", "constraints.h", "segmented")
         corner_y = corner.mapTo(self.win.inspector.content, QPoint(0, 0)).y()
@@ -823,7 +834,7 @@ class DropsAndSettingsTests(GuiCase):
         self.replace_with_blank("拖放自测")
         win = self.win
         cards = win.library_panel.content.findChildren(LIB._LibraryButton)
-        self.assertEqual(len(cards), 21)
+        self.assertEqual(len(cards), 23)
         self.assertTrue(all(card._drag_mime == LIB.LIBRARY_MIME and card._drag_payload in MOD.LIBRARY_ITEMS_BY_ID for card in cards))
         sample = LIB._make_card_drag(cards[0], cards[0]._drag_mime, cards[0]._drag_payload)
         self.assertEqual(bytes(sample.mimeData().data(LIB.LIBRARY_MIME)).decode("utf-8"), cards[0]._drag_payload)
@@ -1062,12 +1073,12 @@ class DropsAndSettingsTests(GuiCase):
 
         dialog = MW.SettingsDialog(win.settings, win)
         self.assertEqual(set(dialog.switches), {"show_grid", "snap", "autosave"})
-        self.assertTrue(all(switch.isChecked() for switch in dialog.switches.values()))
+        self.assertEqual(dialog.values(), {"show_grid": False, "snap": True, "autosave": True})
         dialog.switches["show_grid"].click()
         dialog.switches["autosave"].click()
-        self.assertEqual(dialog.values(), {"show_grid": False, "snap": True, "autosave": False})
+        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": False})
         dialog.reset_defaults()
-        self.assertEqual(dialog.values(), {"show_grid": True, "snap": True, "autosave": True})
+        self.assertEqual(dialog.values(), {"show_grid": False, "snap": True, "autosave": True})
         dialog.close()
         dialog.deleteLater()
         self.pump(2)

@@ -69,7 +69,7 @@ class NormaliseTests(unittest.TestCase):
             {"id": "same", "type": "button", "frame": {"x": "oops", "y": 1e9, "width": 1, "height": 999999}, "style": {"bevelStyle": "engraved"}},
             {"id": "same", "type": "slot", "props": {"count": "5", "assetId": "dragon"}, "style": {"fill": "red", "radius": -8}},
             {"id": "bad id with spaces", "type": "label", "props": {"fontSize": 9999, "fontWeight": 1000, "lineHeight": "nan"}},
-            {"id": "only_stem_ok", "type": "shape", "props": {"shape": "triangle"}},
+            {"id": "only_stem_ok", "type": "shape", "props": {"shape": "hexagram"}},
         ]
         doc = M.normalise_document(raw)
         a, b, c, d = doc["nodes"]
@@ -179,7 +179,7 @@ class NormaliseTests(unittest.TestCase):
         button, invalid, long_key, cut = doc["nodes"]
         self.assertEqual((button["style"]["corner"], button["style"]["radius"]), ("square", 26))
         self.assertEqual(button["props"]["hotkey"], " Ctrl+E ")
-        self.assertEqual((invalid["style"]["corner"], invalid["style"]["radius"]), ("round", 8))  # 非法枚举回默认
+        self.assertEqual((invalid["style"]["corner"], invalid["style"]["radius"]), ("square", 8))  # 非法枚举回默认直角
         self.assertEqual(len(long_key["props"]["hotkey"]), 24)  # 超长截断
         self.assertEqual((cut["style"]["corner"], cut["style"]["radius"]), ("cut", 12))
         self.assertIn("直角（四边方正）", M._describe_style(button))
@@ -477,7 +477,7 @@ class ExamplesAndBriefTests(unittest.TestCase):
         self.assertIn("不加载游戏", gray_mod["meta"]["useCase"])
         # 除“图片”需要用户自备素材外，其余节点类型都在示例里有真实用例
         covered = {n["type"] for d in docs.values() for n in d["nodes"]}
-        self.assertEqual(covered, set(C.TYPE_META) - {"image"})
+        self.assertEqual(covered, set(C.TYPE_META) - {"image", "slider"})
         self.assertTrue(all(n["props"]["src"] == "" for d in docs.values() for n in d["nodes"] if n["type"] == "image"))
         self.assertTrue(any(n.get("note") for d in docs.values() for n in d["nodes"]))
         self.assertEqual(len({n["id"] for d in docs.values() for n in d["nodes"]}),

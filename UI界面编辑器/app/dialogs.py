@@ -661,7 +661,7 @@ class SettingsDialog(QDialog):
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         self.resize(700, 720)
         self.setMinimumSize(600, 660)
-        values = {"show_grid": True, "snap": True, "autosave": True}
+        values = {"show_grid": False, "snap": True, "autosave": True}
         values.update(settings or {})
         outer = QVBoxLayout(self)
         outer.setContentsMargins(24, 20, 24, 18)
@@ -809,8 +809,8 @@ class SettingsDialog(QDialog):
         return {key: switch.isChecked() for key, switch in self.switches.items()}
 
     def reset_defaults(self) -> None:
-        for switch in self.switches.values():
-            switch.setChecked(True)
+        for key, switch in self.switches.items():
+            switch.setChecked(key != "show_grid")
 
     # ------------------------------------------------------------------ 版本更新
     def choose_update_download_location(self) -> Path | None:
@@ -1024,8 +1024,8 @@ class ShortcutsDialog(QDialog):
         ("多选", "Shift + 点击；或在画布空白处拖出选框"),
         ("精确微调", "方向键移动 1 px；Shift + 方向键移动 10 px"),
         ("临时关闭吸附", "拖动时按住 Ctrl"),
-        ("平移画布", "空格 + 拖动；或按住鼠标中键拖动；或直接滚动滚轮"),
-        ("缩放画布", "Ctrl + 滚轮；或 Ctrl + = / Ctrl + -"),
+        ("平移画布", "空格 + 拖动；或按住鼠标中键拖动"),
+        ("缩放画布", "直接滚动滚轮（无需 Ctrl），以鼠标位置为中心；或 Ctrl + = / Ctrl + -"),
         ("适应窗口", "Ctrl + 0，或点工具栏的「适应」"),
         ("撤销 / 重做", "Ctrl + Z / Ctrl + Y（或 Ctrl + Shift + Z）；顶部有文字按钮和动作提示，一次拖动/一段输入只算一步"),
         ("复制 / 粘贴 / 直接复制", "Ctrl + C / Ctrl + V / Ctrl + D"),

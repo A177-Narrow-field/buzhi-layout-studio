@@ -66,10 +66,9 @@ class ImageRenderTests(unittest.TestCase):
         self.assertGreater(img.pixelColor(60, 60).alpha(), 200)
 
     def test_two_x_render_is_double_resolution(self):
-        doc = self.examples[0][1]
+        doc = next(d for e, d in self.examples if "星港" in e["title"])
         img = DocumentRenderer.render_to_image(doc, 2.0)
         self.assertEqual((img.width(), img.height()), (1920, 1080))
-        # 2x 图在对应位置应当不透明而且与 1x 的布局一致
         self.assertEqual(img.pixelColor(100, 100).alpha(), 255)
 
     def test_explicit_square_corner_and_button_hotkey_in_png_and_svg(self):
@@ -151,11 +150,10 @@ class ImageRenderTests(unittest.TestCase):
         vanilla = next(doc for _e, doc in self.examples if doc["meta"]["name"] == "原版灰 · 工作台与背包")
         img = DocumentRenderer.render_to_image(vanilla, 1.0, pixel=True)
         color = lambda x, y: img.pixelColor(x, y).name()
-        # 外框黑色 + 面板凸起：上/左亮白、下/右深灰
-        self.assertEqual((color(300, 41), color(300, 42), color(300, 43)), ("#000000", "#ffffff", "#c6c6c6"))
-        self.assertEqual((color(300, 325), color(300, 326)), ("#555555", "#555555"))
-        self.assertEqual((color(222, 100), color(223, 100)), ("#000000", "#ffffff"))
-        self.assertEqual((color(380, 57), color(380, 72)), ("#ffffff", "#555555"))
+        self.assertEqual((color(300, 41), color(300, 42), color(300, 43), color(300, 44)), ("#ffffff", "#ffffff", "#c6c6c6", "#c6c6c6"))
+        self.assertEqual((color(300, 324), color(300, 325), color(300, 326)), ("#c6c6c6", "#555555", "#555555"))
+        self.assertEqual((color(222, 100), color(223, 100), color(224, 100)), ("#ffffff", "#ffffff", "#c6c6c6"))
+        self.assertEqual((color(380, 56), color(380, 57), color(380, 58), color(380, 72), color(380, 73), color(380, 74)), ("#ffffff", "#ffffff", "#c6c6c6", "#555555", "#555555", "#c6c6c6"))
         # 空白合成格第 2 行第 2 列 (257,133) 18×18：上/左暗 #373737，中心 #8B8B8B，下/右白。
         self.assertEqual((color(260, 133), color(260, 134), color(260, 135)), ("#373737", "#373737", "#8b8b8b"))
         self.assertEqual((color(257, 138), color(258, 138), color(259, 138)), ("#373737", "#373737", "#8b8b8b"))
@@ -320,9 +318,9 @@ class SvgExportTests(unittest.TestCase):
         svg = DocumentRenderer.export_svg(doc)
         root = ET.fromstring(svg)
         ns = "{http://www.w3.org/2000/svg}"
-        ellipse = root.find(f".//{ns}ellipse")
-        self.assertIsNotNone(ellipse)
+        ellipse = next(p for p in root.findall(f".//{ns}path") if p.attrib.get("fill", "").startswith("url(#g"))
         self.assertRegex(ellipse.attrib["fill"], r"^url\(#g\d+\)$")
+        self.assertTrue(ellipse.attrib["d"].startswith("M") and ellipse.attrib["d"].endswith("Z") and ellipse.attrib["d"].count("C") == 4)
         gid = ellipse.attrib["fill"][5:-1]
         grad = next(g for g in root.iter(f"{ns}linearGradient") if g.attrib["id"] == gid)
         for key in ("x1", "x2", "y1", "y2"):

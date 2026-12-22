@@ -27,7 +27,7 @@ from . import model as M
 from .version import APP_NAME, APP_VERSION
 
 ILLEGAL_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-DEFAULT_SETTINGS = {"show_grid": True, "snap": True, "autosave": True}
+DEFAULT_SETTINGS = {"show_grid": False, "snap": True, "autosave": True}
 RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5",
                   "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5"}
 
@@ -319,7 +319,8 @@ class Storage:
         index_path = self.examples_dir() / "index.json"
         try:
             data = json.loads(index_path.read_text(encoding="utf-8"))
-            return [item for item in data.get("examples", []) if (self.examples_dir() / item.get("file", "")).is_file()]
+            items = [item for item in data.get("examples", []) if (self.examples_dir() / item.get("file", "")).is_file()]
+            return sorted(items, key=lambda item: 0 if item.get("file", "").startswith("05-") else 1)
         except Exception as exc:
             self.log(f"读取示例索引失败：{exc}")
             return []

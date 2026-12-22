@@ -17,6 +17,7 @@ ICON_BODIES = {
     "slot": '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 12h16M12 4v16"/>',
     "image": '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.2" cy="9.2" r="1.5"/><path d="m21 15-5-4.5L5 20"/>',
     "progress": '<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M7 12h8" stroke-width="3"/>',
+    "slider": '<path d="M3 12h18"/><rect x="9" y="5" width="6" height="14" rx="1.5"/>',
     "shape": '<circle cx="8" cy="8" r="4.5"/><rect x="12.5" y="12.5" width="8" height="8" rx="2"/>',
     "menu": '<path d="M5 7h14M5 12h14M5 17h9"/>',
     "layers": '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/>',

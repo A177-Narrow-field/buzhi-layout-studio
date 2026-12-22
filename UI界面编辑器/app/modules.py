@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""模块库：7 种基础模块、3 个 Minecraft 原版控件、3 个浅灰模组控件、4 种按钮快捷样式、4 个可直接拆改的组合模块（共21项）。"""
+"""模块库：基础模块、Minecraft 我的世界控件、按钮快捷样式与组合模块。"""
 from __future__ import annotations
 
 import copy
@@ -7,16 +7,16 @@ import copy
 from .catalog import create_node
 
 
-def _green_button(label, icon="", action="", fill="#26384e", fill2="#1a283b", border="#4a617d", text="#f1f6f3", size=15, weight=600, radius=10):
+def _green_button(label, icon="", action="", fill="#26384e", fill2="#1a283b", border="#4a617d", text="#f1f6f3", size=15, weight=600, radius=0):
     return create_node("button", {
         "name": label, "frame": {"width": 220, "height": 48},
-        "style": {"fill": fill, "fill2": fill2, "border": border, "radius": radius, "borderWidth": 1},
+        "style": {"fill": fill, "fill2": fill2, "border": border, "radius": radius, "corner": "square", "borderWidth": 1},
         "props": {"label": label, "icon": icon, "action": action, "textColor": text, "fontSize": size, "fontWeight": weight},
     })
 
 
 def _btn(label, x, y, w, h, action="", primary=False, danger=False, ghost=False, icon=""):
-    style = {"radius": 9, "borderWidth": 1, "gradientAngle": 180, "shadow": False}
+    style = {"radius": 0, "corner": "square", "borderWidth": 1, "gradientAngle": 180, "shadow": False}
     props = {"label": label, "icon": icon, "action": action or label, "fontSize": 14, "fontWeight": 600}
     if primary:
         style.update({"fill": "#74e2bd", "fill2": "#43c6a4", "border": "#a4f3dd", "shadow": True})
@@ -77,6 +77,25 @@ def _base_shape():
         "props": {"shape": "ellipse"},
     })
     return [node]
+
+
+def _base_slider():
+    return [create_node("slider", {
+        "name": "滑块", "frame": {"width": 280, "height": 54},
+        "props": {"label": "滑块", "value": 50, "showLabel": True, "showValue": True},
+    })]
+
+
+def _mc_slider():
+    return [create_node("slider", {
+        "name": "原版滑块", "frame": {"width": 200, "height": 44},
+        "style": {"track": "#c6c6c6", "fill": "#a8a8a8", "fill2": "", "gradientAngle": 90, "border": "#000000",
+                  "borderWidth": 1, "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "raised",
+                  "knob": "#c6c6c6", "shadow": False, "opacity": 100},
+        "props": {"label": "音量", "value": 60, "showLabel": True, "showValue": True, "labelSize": 12,
+                  "labelColor": "#f2f2f2", "fontFamily": "mono", "fontWeight": 600, "suffix": "%"},
+        "note": "我的世界风格滑块：原版灰2px凸起硬边、方形滑块柄，上方标注音量。",
+    })]
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +183,7 @@ def _lite_stone_button():
                   "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "raised", "shadow": False, "opacity": 100},
         "props": {"label": "存点", "icon": "", "action": "action", "tooltip": "设计标注：按钮", "align": "center",
                   "textColor": "#f2f2f2", "fontSize": 17, "fontFamily": "mono", "fontWeight": 600, "letterSpacing": 0.5},
-        "note": "浅灰模组/旧式石质按钮的近似：深灰渐变、黑2px外框、圆角0、raised硬边高光、浅色大字。用纯色渐变表达，未复制参考图的石纹噪声；不是可执行控件。",
+        "note": "深灰渐变、2px凸起高光与阴影、浅色大字；纯色渐变近似石质按钮，不是可执行控件。",
     })]
 
 
@@ -179,12 +198,13 @@ def _lite_value_slot():
 
 
 def _lite_inset_bar():
-    return [create_node("panel", {
-        "name": "黑色凹入长条", "frame": {"width": 288, "height": 34},
-        "style": {"fill": "#000000", "fill2": "", "border": "#00000000", "borderWidth": 0, "radius": 0, "corner": "square",
-                  "bevel": True, "bevelStyle": "recessed", "shadow": False, "opacity": 100, "padding": 14},
-        "props": {"title": "", "subtitle": "", "showHeader": False},
-        "note": "黑底空槽+暗上左/亮下右硬边，近似参考的黑色凹入长条（当前为静态空条）。需要真实比例条请改用「进度条」并自行配色。",
+    return [create_node("progress", {
+        "name": "黑色凹入进度条", "frame": {"width": 288, "height": 34},
+        "style": {"track": "#000000", "fill": "#3b3b3b", "fill2": "", "gradientAngle": 90, "border": "#00000000",
+                  "borderWidth": 0, "radius": 0, "corner": "square", "bevel": True, "bevelStyle": "recessed",
+                  "shadow": False, "opacity": 100},
+        "props": {"value": 64, "label": "", "showLabel": False, "showValue": False, "suffix": ""},
+        "note": "我的世界风格黑色凹入进度条：上左2px暗边、下右2px亮边，value 控制填充比例。",
     })]
 
 
@@ -195,7 +215,7 @@ def _lite_inset_bar():
 def _module_hotbar():
     nodes = [create_node("panel", {
         "name": "快捷栏底板", "frame": {"x": -8, "y": -8, "width": 434, "height": 58},
-        "style": {"fill": "#0b141e", "fill2": "", "border": "#33475c", "radius": 10, "borderWidth": 1, "shadow": True},
+        "style": {"fill": "#0b141e", "fill2": "", "border": "#33475c", "radius": 0, "borderWidth": 1, "shadow": True},
         "props": {"showHeader": False, "title": ""}, "note": "快捷栏的底板，仅为视觉服务，可锁定。",
     })]
     items = [
@@ -220,7 +240,7 @@ def _module_hotbar():
 def _module_menu():
     nodes = [create_node("panel", {
         "name": "菜单底板", "frame": {"x": 0, "y": 0, "width": 344, "height": 326},
-        "style": {"fill": "#172535", "fill2": "#0d1724", "border": "#3b5268", "radius": 16, "borderWidth": 1, "shadow": True, "padding": 24},
+        "style": {"fill": "#172535", "fill2": "#0d1724", "border": "#3b5268", "radius": 0, "borderWidth": 1, "shadow": True, "padding": 24},
         "props": {"title": "星港远征", "subtitle": "ASTRAL FRONTIER", "icon": "✦", "titleSize": 24, "subtitleSize": 11,
                   "titleColor": "#f4f0df", "subtitleColor": "#80d9c2", "divider": True, "dividerColor": "#334a5d", "fontWeight": 700},
         "note": "主菜单的标题卡。",
@@ -235,14 +255,14 @@ def _module_menu():
 def _module_status():
     nodes = [create_node("panel", {
         "name": "状态卡底板", "frame": {"x": 0, "y": 0, "width": 300, "height": 218},
-        "style": {"fill": "#182333", "fill2": "#101925", "border": "#3a4e63", "radius": 14, "shadow": True, "padding": 22},
+        "style": {"fill": "#182333", "fill2": "#101925", "border": "#3a4e63", "radius": 0, "shadow": True, "padding": 22},
         "props": {"title": "旅者状态", "subtitle": "LEVEL 12 · 潮汐行者", "icon": "◆", "titleSize": 18, "subtitleSize": 11,
                   "titleColor": "#f1f4ed", "subtitleColor": "#89cbbd", "fontWeight": 700},
     })]
     for i, (label, value, c1, c2) in enumerate([("生命", 86, "#ff7a87", "#d84667"), ("护甲", 64, "#78d8ff", "#3b9cd8"), ("经验", 42, "#f4c96d", "#d99a45")]):
         nodes.append(create_node("progress", {
             "name": f"{label}进度条", "frame": {"x": 24, "y": 91 + i * 39, "width": 252, "height": 27},
-            "style": {"fill": c1, "fill2": c2, "track": "#0b121c", "borderWidth": 0, "radius": 5},
+            "style": {"fill": c1, "fill2": c2, "track": "#0b121c", "borderWidth": 0, "radius": 0},
             "props": {"label": label, "value": value, "labelSize": 11, "labelColor": "#adcbcf"},
         }))
     return nodes
@@ -252,7 +272,7 @@ def _module_dialog():
     nodes = [
         create_node("panel", {
             "name": "确认弹窗底板", "frame": {"x": 0, "y": 0, "width": 448, "height": 240},
-            "style": {"fill": "#1a2433", "fill2": "#111925", "border": "#4a5c72", "radius": 16, "shadow": True, "padding": 24},
+            "style": {"fill": "#1a2433", "fill2": "#111925", "border": "#4a5c72", "radius": 0, "shadow": True, "padding": 24},
             "props": {"title": "确认离开？", "subtitle": "当前进度会在营地自动保存", "icon": "!", "titleSize": 22, "subtitleSize": 11,
                       "titleColor": "#f4f0e3", "subtitleColor": "#92a6b6", "fontWeight": 700, "divider": True, "dividerColor": "#334456"},
             "note": "破坏性操作前的确认弹窗。",
@@ -279,25 +299,22 @@ LIBRARY_GROUPS = [
             {"id": "base_button", "kind": "single", "label": "按钮", "subtitle": "可点击的控件", "icon": "button", "keywords": "button 操作 点击"},
             {"id": "base_label", "kind": "single", "label": "文本", "subtitle": "标题 / 正文 / 提示", "icon": "text", "keywords": "label 文字 标题 说明"},
             {"id": "base_slot", "kind": "single", "label": "物品格", "subtitle": "游戏槽位 / 像素图标", "icon": "slot", "keywords": "slot 物品 图标 背包 格子"},
-            {"id": "base_image", "kind": "single", "label": "图片", "subtitle": "本地图片 / 立绘 / 背景", "icon": "image", "keywords": "image 图片 立绘 插画"},
+            {"id": "base_image", "kind": "single", "label": "图片", "subtitle": "本地图片 / 多形状裁剪", "icon": "image", "keywords": "image 图片 立绘 插画 形状 裁剪 蒙版"},
             {"id": "base_progress", "kind": "single", "label": "进度条", "subtitle": "血量 / 经验 / 进度", "icon": "progress", "keywords": "progress 进度 血量 经验 条"},
-            {"id": "base_shape", "kind": "single", "label": "图形", "subtitle": "圆形 / 色块 / 光斑", "icon": "shape", "keywords": "shape 形状 装饰 圆 色块"},
+            {"id": "base_slider", "kind": "single", "label": "滑块", "subtitle": "数值 / 音量 / 范围", "icon": "slider", "keywords": "slider 滑块 滑动 音量 范围 数值"},
+            {"id": "base_shape", "kind": "single", "label": "图形", "subtitle": "圆形 / 星形 / 箭头 / 心形", "icon": "shape", "keywords": "shape 形状 装饰 圆 色块 三角 菱形 五边形 六边形 星形 心形 箭头"},
         ],
     },
     {
-        "title": "Minecraft 原版控件", "subtitle": "浅灰凸凹硬边 · 经典物品栏外观",
+        "title": "Minecraft · 我的世界控件", "subtitle": "原版灰与浅灰模组 · 凸凹硬边 · 物品栏控件",
         "items": [
             {"id": "mc_panel", "kind": "single", "label": "原版面板", "subtitle": "浅灰 #C6C6C6 · 凸起高光", "icon": "panel", "keywords": "minecraft mc 原版 经典 浅灰 容器 弹窗 背包 面板 vanilla"},
             {"id": "mc_button", "kind": "single", "label": "原版按钮", "subtitle": "20px 高 · 凸起硬边", "icon": "button", "keywords": "minecraft mc 原版 经典 浅灰 按钮 button vanilla"},
             {"id": "mc_slot", "kind": "single", "label": "原版物品格", "subtitle": "18×18 · 凹槽硬边", "icon": "slot", "keywords": "minecraft mc 原版 经典 槽位 格子 物品栏 slot vanilla"},
-        ],
-    },
-    {
-        "title": "浅灰模组控件", "subtitle": "灰底深字 · 黑数值槽 · 深灰大按钮",
-        "items": [
             {"id": "lite_stone_button", "kind": "single", "label": "深灰石感按钮", "subtitle": "56px高 · 黑框 · 浅色大字", "icon": "button", "keywords": "minecraft 我的世界 模组 mod 浅灰 灰底 黑色 深灰 石质 按钮 button 保存 存点"},
             {"id": "lite_value_slot", "kind": "single", "label": "黑色数值槽", "subtitle": "黑底灰框 · 放等级/页签数字", "icon": "panel", "keywords": "minecraft 模组 mod 浅灰 黑色 数值槽 输入框 灰框 等级 页签 field"},
-            {"id": "lite_inset_bar", "kind": "single", "label": "黑色凹入长条", "subtitle": "黑底 · 暗上左/亮下右", "icon": "progress", "keywords": "minecraft 模组 mod 浅灰 黑色 凹入 长条 经验 bar 进度槽 field"},
+            {"id": "lite_inset_bar", "kind": "single", "label": "黑色凹入进度条", "subtitle": "我的世界 · 黑底 2px 凹入硬边", "icon": "progress", "keywords": "minecraft 我的世界 模组 mod 浅灰 黑色 凹入 长条 经验 bar 进度 进度条 slider field"},
+            {"id": "mc_slider", "kind": "single", "label": "原版滑块", "subtitle": "我的世界 · 凸起灰条 · 方形滑块", "icon": "slider", "keywords": "minecraft 我的世界 原版 滑块 slider 滑动 音量 范围 选项"},
         ],
     },
     {
@@ -323,7 +340,7 @@ LIBRARY_GROUPS = [
 _BUILDERS = {
     "base_panel": _base_panel, "base_button": _base_button, "base_label": _base_label,
     "base_slot": _base_slot, "base_image": _base_image, "base_progress": _base_progress,
-    "base_shape": _base_shape, "mc_panel": _mc_panel, "mc_button": _mc_button, "mc_slot": _mc_slot,
+    "base_shape": _base_shape, "base_slider": _base_slider, "mc_panel": _mc_panel, "mc_button": _mc_button, "mc_slot": _mc_slot, "mc_slider": _mc_slider,
     "lite_stone_button": _lite_stone_button, "lite_value_slot": _lite_value_slot, "lite_inset_bar": _lite_inset_bar,
     "style_primary": _style_primary, "style_secondary": _style_secondary,
     "style_ghost": _style_ghost, "style_danger": _style_danger, "module_menu": _module_menu,
@@ -349,6 +366,7 @@ _VISIBLE_TEXT_FIELDS = {
     "button": ("label", "icon", "hotkey"),
     "label": ("text",),
     "slot": ("glyph",),
+    "slider": ("label",),
 }
 
 
@@ -359,7 +377,7 @@ def blank_library_text(nodes: list[dict]) -> list[dict]:
         for key in _VISIBLE_TEXT_FIELDS.get(node.get("type"), ()):
             if key in props:
                 props[key] = ""
-        if node.get("type") == "progress":
+        if node.get("type") in ("progress", "slider"):
             # value 仍保留（决定填充比例）；showValue/showLabel 关掉后 PNG/SVG 都不画文字头，
             # suffix 也清空，日后手动打开数值显示时不会又冒出示例里的百分号。
             props["label"] = ""

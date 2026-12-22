@@ -170,8 +170,11 @@ class MainWindow(QMainWindow):
         self.examples_button.clicked.connect(self.open_gallery)
         self.projects_button = self._top_button(" 工程", "folder", "我的工程库（Ctrl+O）", "#a7c4c6")
         self.projects_button.clicked.connect(self.open_projects_dialog)
+        self.blank_button = self._top_button(" 空白工程", "file", "新建 16:9 空白工程", "#9cefd5")
+        self.blank_button.clicked.connect(self.new_blank)
         layout.addWidget(self.examples_button)
         layout.addWidget(self.projects_button)
+        layout.addWidget(self.blank_button)
 
         # 可读的文字按钮 + 动态提示“将撤销哪一步”；不再是两个难辨认的纯图标。
         self.undo_button = self._top_button(" 撤销", "undo", "撤销上一步（Ctrl+Z）", "#c4d5d4")
@@ -308,7 +311,7 @@ class MainWindow(QMainWindow):
         tl.addStretch(1)
 
         self.grid_button = icon_button("grid", "显示 / 隐藏参考网格", "#9bb1b5", 17, "stageIconButton", checkable=True)
-        self.grid_button.setChecked(True)
+        self.grid_button.setChecked(False)
         self.grid_button.toggled.connect(self._toggle_grid)
         self.snap_button = icon_button("snap", "开启 / 关闭吸附（拖动时按 Ctrl 可临时关闭）", "#9bb1b5", 17, "stageIconButton", checkable=True)
         self.snap_button.setChecked(True)
@@ -326,7 +329,7 @@ class MainWindow(QMainWindow):
         self.zoom_label = QLabel("100%", toolbar)
         self.zoom_label.setObjectName("zoomLabel")
         self.zoom_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        zoom_in = icon_button("plus", "放大（Ctrl+= 或 Ctrl+滚轮）", "#a9bdc0", 17, "stageIconButton")
+        zoom_in = icon_button("plus", "放大（滚轮向上 或 Ctrl+=）", "#a9bdc0", 17, "stageIconButton")
         zoom_in.clicked.connect(lambda: self.canvas.zoom_by(1.15))
         fit_button = icon_button("fit", "适应窗口（Ctrl+0）", "#a9bdc0", 17, "stageIconButton")
         fit_button.clicked.connect(lambda: self.canvas.fit_to_view() if hasattr(self, "canvas") else None)
@@ -358,7 +361,7 @@ class MainWindow(QMainWindow):
         self.status_left.setObjectName("statusText")
         sl.addWidget(self.status_left)
         sl.addStretch(1)
-        hint2 = QLabel("Ctrl+滚轮缩放 · 空格拖动画布 · 方向键微调 · F1 操作提示", status)
+        hint2 = QLabel("滚轮直接缩放 · 空格拖动画布 · 方向键微调 · F1 操作提示", status)
         hint2.setObjectName("statusText")
         sl.addWidget(hint2)
         layout.addWidget(status)
@@ -424,20 +427,10 @@ class MainWindow(QMainWindow):
         self.templates_panel.set_templates(self.templates)
 
     def _startup_load(self) -> None:
-        examples = self.storage.list_examples()
         draft = self.storage.load_draft()
         if draft is not None:
             self.store.load(draft, project_id=None, dirty=True, save_status="draft")
             self._startup_message = "已恢复上次未保存的草稿；保存到工程库后就能在「工程」里找到。"
-        elif examples:
-            try:
-                doc = self.storage.load_example(examples[0]["file"])
-                self.store.load(doc, project_id=None, dirty=False, save_status="example")
-                self._current_example = examples[0]
-                self._startup_message = "已打开示例「" + examples[0].get("title", "示例") + "」，可以直接拖动修改，或点顶部「示例」换一个。"
-            except Exception as exc:
-                self.storage.log(f"示例载入失败：{exc}")
-                self.store.load(M.create_blank_document(), project_id=None, dirty=False, save_status="new")
         else:
             self.store.load(M.create_blank_document(), project_id=None, dirty=False, save_status="new")
         QTimer.singleShot(0, self._after_startup)
@@ -696,7 +689,7 @@ class MainWindow(QMainWindow):
         compact = self.width() < 1280
         if hasattr(self, "stage_hint"):
             self.stage_hint.setVisible(not compact)
-        # 很小窗口时隐藏文字装饰和缩放按钮组（Ctrl+滚轮 / Ctrl+加减 / Ctrl+0仍可用），
+        # 很小窗口时隐藏文字装饰和缩放按钮组（滚轮 / Ctrl+加减 / Ctrl+0仍可用），
         # 把空间留给比例、导入图片、自定义背景、网格吸附，避免新增入口把原控件挤到裁切。
         if hasattr(self, "stage_zoom_widgets"):
             for widget in self.stage_zoom_widgets:
@@ -796,7 +789,7 @@ class MainWindow(QMainWindow):
     # ================================================================== 软件总设置
     def _apply_settings(self) -> None:
         """把已保存的软件总设置同步到当前界面（启动时/保存后立即生效，不改任何工程数据）。"""
-        show_grid = bool(self.settings.get("show_grid", True))
+        show_grid = bool(self.settings.get("show_grid", False))
         snap = bool(self.settings.get("snap", True))
         self.canvas.set_show_grid(show_grid)
         self.canvas.set_snap_enabled(snap)

@@ -309,7 +309,7 @@ class Inspector(QWidget):
             if not isinstance(holder, dict):
                 return
             stored_value = value
-            if scope == "node" and parts[0] in ("frame", "style", "props"):
+            if scope == "node" and parts[0] in ("frame", "style", "props", "rotation"):
                 # 这些值交给控件保证范围；这里只处理整数 / 浮点转换与清空。
                 previous = holder.get(parts[-1])
                 if stored_value is None and parts[-1] == "count":
@@ -741,6 +741,12 @@ class Inspector(QWidget):
             self._bind(unit, "node", f"frame.{key}", "unit")
             units.append(unit)
         self._add(self._row(units, spacing=5))
+        rotation = UnitInput("旋转", node.get("rotation", 0), -360, 360, 1, 0, parent=self.content)
+        rotation.setToolTip("旋转角度（度）：正数顺时针，负数逆时针")
+        rotation.valueChanged.connect(lambda val: self._live("node", "rotation", float(val), reason="geometry", label="旋转模块") if not self._updating else None)
+        rotation.editingDone.connect(self.store.finish_edit)
+        self._bind(rotation, "node", "rotation", "unit")
+        self._add(self._row([rotation], spacing=5))
 
     def _build_single_simple(self, node: dict) -> None:
         """v1.4.0 默认精简：只显示常用、能直接改的内容，所有高级项在完整模式。"""
@@ -787,11 +793,14 @@ class Inspector(QWidget):
         elif node_type == "image":
             self._section("图片")
             self._build_node_image_controls(node, compact=True)
-            self._add(make_field("显示方式", self._select("node", "props.fit", C.IMAGE_FIT_CHOICES), self.content))
-        elif node_type == "progress":
-            self._section("进度")
-            self._add(make_field("标签文字（可留空）", self._line("node", "props.label", "例如：生命、经验、下载进度", max_length=40), self.content))
-            self._add(self._range_field("进度数值", "node", "props.value", 0, 100, "%"))
+            self._add(self._row([
+                make_field("显示方式", self._select("node", "props.fit", C.IMAGE_FIT_CHOICES), self.content),
+                make_field("裁剪形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content),
+            ]))
+        elif node_type in ("progress", "slider"):
+            self._section("滑块" if node_type == "slider" else "进度")
+            self._add(make_field("标签文字（可留空）", self._line("node", "props.label", "例如：音量、灵敏度", max_length=40), self.content))
+            self._add(self._range_field("滑块数值" if node_type == "slider" else "进度数值", "node", "props.value", 0, 100, "%"))
         elif node_type == "shape":
             self._section("形状与颜色")
             self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
@@ -910,11 +919,15 @@ class Inspector(QWidget):
         elif node_type == "image":
             self._build_node_image_controls(node)
             self._add(make_field("图片说明（alt / 给 AI 看）", self._line("node", "props.alt", "例如：主角立绘、场景背景…", max_length=200), self.content))
-            self._add(make_field("显示方式", self._select("node", "props.fit", C.IMAGE_FIT_CHOICES), self.content))
+            self._add(self._row([
+                make_field("显示方式", self._select("node", "props.fit", C.IMAGE_FIT_CHOICES), self.content),
+                make_field("裁剪形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content),
+            ]))
 
-        elif node_type == "progress":
-            self._add(make_field("标签文字（可留空）", self._line("node", "props.label", "例如：生命、经验、下载进度", max_length=40), self.content))
-            self._add(self._range_field("进度数值", "node", "props.value", 0, 100, "%"))
+        elif node_type in ("progress", "slider"):
+            is_slider = node_type == "slider"
+            self._add(make_field("标签文字（可留空）", self._line("node", "props.label", "例如：音量、灵敏度、生命、经验", max_length=40), self.content))
+            self._add(self._range_field("滑块数值" if is_slider else "进度数值", "node", "props.value", 0, 100, "%"))
             self._add(self._row([
                 make_field("数值后缀", self._line("node", "props.suffix", "%", max_length=8), self.content),
                 make_field("标签字号", self._number("node", "props.labelSize", 6, 200, 1, 0), self.content),
@@ -922,10 +935,15 @@ class Inspector(QWidget):
             self._add(self._toggle_row("显示标签", "node", "props.showLabel"))
             self._add(self._toggle_row("显示数值", "node", "props.showValue"))
             self._add(make_field("标签 / 数值颜色", self._color("node", "props.labelColor"), self.content))
+            if is_slider:
+                self._add(self._row([
+                    make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
+                    make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
+                ]))
 
         elif node_type == "shape":
             self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
-            self._hint("椭圆会忽略圆角 / 切角与半径；矩形可以做成切角底板、细条或装饰块。")
+            self._hint("矩形、圆角/切角可继续调整；椭圆、三角形、菱形、多边形、星形、心形、箭头及其它矢量形状使用固定轮廓。")
 
     def _build_geometry(self, node: dict) -> None:
         f = node["frame"]
@@ -943,6 +961,7 @@ class Inspector(QWidget):
             self._bind(unit, "node", path, "unit")
         self._add(self._row([x, y, w, h], spacing=5))
         self._hint("X / Y 为模块左上角到画布左上角的距离；W / H 为宽高，单位 px。")
+        self._add(make_field("旋转角度（正数顺时针）", self._number("node", "rotation", -360, 360, 1, 0, "", "°"), self.content))
         self._add(self._toggle_row("锁定宽高比", "node", "lockAspect", "缩放或修改宽高时保持当前比例；适合物品格与图片。"))
 
         align_row = QWidget(self.content)
@@ -1279,8 +1298,10 @@ class Inspector(QWidget):
         node_type = node["type"]
         cfg = C.STYLE_CONFIG[node_type]
         style = node["style"]
-        if node_type == "progress":
+        if node_type in ("progress", "slider"):
             self._add(make_field("轨道底色", self._color("node", "style.track"), self.content))
+        if node_type == "slider":
+            self._add(make_field("滑块柄颜色", self._color("node", "style.knob"), self.content))
         if cfg.get("fill"):
             self._add(make_field(cfg["fill"], self._color("node", "style.fill"), self.content))
         gradient_toggle = None
@@ -1335,8 +1356,8 @@ class Inspector(QWidget):
             width_control = self._number("node", "style.borderWidth", 0, 24, 0.5, 1)
             self._pair("边框颜色", border_control, "边框粗细", width_control)
         if cfg.get("corner"):
-            is_ellipse = node_type == "shape" and node["props"].get("shape") == "ellipse"
-            if not is_ellipse:
+            is_vector_shape = node_type in ("shape", "image") and node["props"].get("shape", "rect") != "rect"
+            if not is_vector_shape:
                 corner_control = self._segmented("node", "style.corner", C.CORNER_CHOICES, label="修改边角样式")
                 radius_control = self._number("node", "style.radius", 0, 400, 1, 0, "", " px")
                 self._pair("边角样式", corner_control, "圆角 / 切角大小（直角忽略）", radius_control)
