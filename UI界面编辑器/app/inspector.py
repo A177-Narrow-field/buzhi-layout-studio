@@ -783,9 +783,10 @@ class Inspector(QWidget):
         """精简模式只留一行 X/Y/W/H；不夹带对齐图标、锁定比例和长篇说明。"""
         f = node["frame"]
         units = []
+        embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
         for prefix, key, minimum, maximum, tip in (
-            ("X", "x", -100000, 100000, "X：模块左边缘到画布左边的距离"),
-            ("Y", "y", -100000, 100000, "Y：模块上边缘到画布上边的距离"),
+            ("X", "x", -100000, 100000, "X：模块左边缘相对父长页正文内容起点的距离（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
+            ("Y", "y", -100000, 100000, "Y：模块上边缘相对父长页正文内容起点的距离（随滚动移动）" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
             ("W", "width", 8, 20000, "W：模块宽度（设计像素）"),
             ("H", "height", 8, 20000, "H：模块高度（设计像素）"),
         ):
@@ -807,6 +808,9 @@ class Inspector(QWidget):
         """v1.4.0 默认精简：只显示常用、能直接改的内容，所有高级项在完整模式。"""
         node_type = node["type"]
         meta = C.TYPE_META[node_type]
+        embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
+        if embedded_parent:
+            self._hint(f'内嵌在长页「{embedded_parent["name"]}」的正文里，和页面一起滚动。下面的 X / Y 是页面内容坐标，不是在屏幕画布上的坐标。')
         # 已有格阵的物品格最常用的是拉伸/行列/固定格子大小，放最上面；其它模块先给复制/删除。
         if node_type != "slot":
             self.header_title.setText("模块属性")
@@ -876,7 +880,11 @@ class Inspector(QWidget):
 
         # v1.2.0：恢复“内容与文字”在最前——进度条的标签/数值、按钮的文字等是首要属性，
         # 不能为了先看样式把它们推到下面。外观紧随内容，几何/图层/备注随后，响应约束仍在底部高级区。
-        self._hint("先改文字与内容、外观样式，再微调位置；底部「响应约束」只影响以后更换画布比例时的归位。")
+        embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
+        if embedded_parent:
+            self._hint(f'内嵌在长页「{embedded_parent["name"]}」的正文里。可像普通模块一样改样式/文字，在画布或图层中选中后拖动；X / Y 是正文内容坐标，页面滚动时随父长页一起移动。')
+        else:
+            self._hint("先改文字与内容、外观样式，再微调位置；底部「响应约束」只影响以后更换画布比例时的归位。")
         self._section("长页内容与滚动" if node_type == "scroll" else "内容与文字")
         self._build_content(node)
         self._build_embedded_text_layout(node, compact=False)
@@ -898,8 +906,9 @@ class Inspector(QWidget):
         note = self._textarea("node", "note", 68, "这个模块是做什么的？点了会发生什么？给 AI / 协作者留一句话…")
         self._add(make_field("设计 / 交互说明（会写进 AI 交接文档）", note, self.content))
 
-        self._section("高级：响应约束（换画布比例时）")
-        self._build_constraints([node["id"]], node["constraints"].get("h"), node["constraints"].get("v"))
+        if embedded_parent is None:
+            self._section("高级：响应约束（换画布比例时）")
+            self._build_constraints([node["id"]], node["constraints"].get("h"), node["constraints"].get("v"))
 
         self.content_layout.addSpacing(6)
         self._add(self._action_buttons([
@@ -1058,15 +1067,22 @@ class Inspector(QWidget):
         props = node["props"]
         self._add(make_field("顶部固定标题（可留空）", self._line("node", "props.title", "例如：旅者手册", max_length=80), self.content))
         self._add(make_field("固定副标题（可留空）", self._line("node", "props.subtitle", "可留空或写简短说明", max_length=140), self.content))
-        self._hint("长页正文每行一条，过长的行自动换行；标题/副标题固定在顶部，正文在下方随滚轮上下滚动。鼠标移到画布里的长页上滚轮即可浏览，不会缩放画布。")
+        self._hint("正文每行一条、过长自动换行，标题固定在顶部。选中一个长页后，点击左侧普通模块或把卡片拖进正文，就会嵌入该页面一起滚动；在画布上点选内嵌模块可直接拖动、缩放、旋转并单独改属性。滚轮：长页上滚动，Ctrl+滚轮始终缩放画布。")
         self._add(make_field("长页正文（每行一条）", self._textarea("node", "props.content", 118, "在这里输入长页内容，每行一条…"), self.content))
         if compact:
             self._add(make_field("标题 / 正文字号", self._row([
                 self._number("node", "props.titleSize", 6, 300, 1, 0),
                 self._number("node", "props.fontSize", 6, 300, 1, 0),
             ], spacing=4), self.content))
-            self._add(make_field("右侧滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content))
-            self._add(self._toggle_row("显示右侧滚动条", "node", "props.showScrollbar"))
+            self._add(self._row([
+                make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content),
+                make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
+            ], spacing=6))
+            self._add(self._row([
+                make_field("水平微调 X（正=右）", self._number("node", "props.scrollbarOffsetX", -20000, 20000, 1, 0, "", " px"), self.content),
+                make_field("垂直微调 Y（正=下）", self._number("node", "props.scrollbarOffsetY", -20000, 20000, 1, 0, "", " px"), self.content),
+            ], spacing=6))
+            self._add(self._toggle_row("显示滚动条", "node", "props.showScrollbar"))
             self._add(make_field("当前滚动位置（px，0 = 顶部）", self._number("node", "props.scrollY", 0, 10000000, 1, 0, "", " px"), self.content))
             reset = QPushButton("回到长页顶部", self.content)
             reset.setObjectName("subtleButton")
@@ -1102,14 +1118,18 @@ class Inspector(QWidget):
             ]))
             self._add(self._toggle_row("标题下方画分隔线", "node", "props.divider"))
             self._section("滚动条与滚动位置")
-            self._hint("滑块高度默认按「可见区 / 全文高度」自适应；填大于 0 的固定高度才会覆盖自动值。")
+            self._hint("滚动条可放左侧或右侧，X 以向右为正微调水平位置，Y 以向下为正调整轨道顶部（默认轨道下沿固定，向下时相应缩短）。滑块高度默认按「可见区 / 全文高度」自适应；填大于 0 的固定高度才会覆盖自动值。")
             self._add(self._row([
+                make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
                 make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0), self.content),
-                make_field("与正文间距", self._number("node", "props.scrollbarGap", 0, 240, 1, 0), self.content),
             ]))
             self._add(self._row([
+                make_field("水平微调 X（正=右）", self._number("node", "props.scrollbarOffsetX", -20000, 20000, 1, 0), self.content),
+                make_field("垂直微调 Y（正=下）", self._number("node", "props.scrollbarOffsetY", -20000, 20000, 1, 0), self.content),
+            ]))
+            self._add(self._row([
+                make_field("与正文间距", self._number("node", "props.scrollbarGap", 0, 240, 1, 0), self.content),
                 make_field("圆角（0=直角像素风）", self._number("node", "props.scrollbarRadius", 0, 80, 1, 0), self.content),
-                make_field("边框粗细", self._number("node", "props.scrollbarBorderWidth", 0, 24, 1, 0), self.content),
             ]))
             self._add(self._row([
                 make_field("最小滑块高度", self._number("node", "props.scrollbarMinThumb", 4, 4000, 1, 0), self.content),
@@ -1119,8 +1139,11 @@ class Inspector(QWidget):
                 make_field("滚动条轨道色", self._color("node", "props.scrollbarTrack"), self.content),
                 make_field("滑块颜色", self._color("node", "props.scrollbarThumb"), self.content),
             ]))
-            self._add(make_field("滑块边框颜色", self._color("node", "props.scrollbarBorder"), self.content))
-            self._add(self._toggle_row("显示右侧滚动条", "node", "props.showScrollbar"))
+            self._add(self._row([
+                make_field("滑块边框颜色", self._color("node", "props.scrollbarBorder"), self.content),
+                make_field("边框粗细", self._number("node", "props.scrollbarBorderWidth", 0, 24, 1, 0), self.content),
+            ]))
+            self._add(self._toggle_row("显示滚动条", "node", "props.showScrollbar"))
             self._add(make_field("当前滚动位置（px，0 = 顶部）", self._number("node", "props.scrollY", 0, 10000000, 1, 0, "", " px"), self.content))
             reset = QPushButton("回到长页顶部", self.content)
             reset.setObjectName("subtleButton")
@@ -1141,8 +1164,9 @@ class Inspector(QWidget):
         y = UnitInput("Y", f["y"], -100000, 100000, 1, 0, parent=self.content)
         w = UnitInput("W", f["width"], 8, 20000, 1, 0, parent=self.content)
         h = UnitInput("H", f["height"], 8, 20000, 1, 0, parent=self.content)
-        for unit, path, tip in ((x, "frame.x", "X：模块左边缘到画布左边的距离"),
-                                (y, "frame.y", "Y：模块上边缘到画布上边的距离"),
+        embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
+        for unit, path, tip in ((x, "frame.x", "X：模块左边缘相对父长页正文内容起点的距离（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
+                                (y, "frame.y", "Y：模块上边缘相对父长页正文内容起点的距离（随滚动移动）" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
                                 (w, "frame.width", "W：模块宽度（设计像素）"),
                                 (h, "frame.height", "H：模块高度（设计像素）")):
             unit.setToolTip(tip)
@@ -1150,12 +1174,17 @@ class Inspector(QWidget):
             unit.editingDone.connect(self.store.finish_edit)
             self._bind(unit, "node", path, "unit")
         self._add(self._row([x, y, w, h], spacing=5))
-        self._hint("X / Y 为模块左上角到画布左上角的距离；W / H 为宽高，单位 px。")
+        if embedded_parent:
+            self._hint("这是父长页的正文内容坐标系：X 从正文视口左边起，Y 从滚到顶部时的正文视口上边起；不是在屏幕画布上的坐标。W / H 仍为模块自身宽高，滚动时由父长页统一裁切。")
+        else:
+            self._hint("X / Y 为模块左上角到画布左上角的距离；W / H 为宽高，单位 px。")
         self._add(make_field("旋转角度（正数顺时针）", self._number("node", "rotation", -360, 360, 1, 0, "", "°"), self.content))
         if C.STYLE_CONFIG[node["type"]].get("padding"):
             self._add(make_field("内边距（标题距面板边缘）", self._number("node", "style.padding", 0, 200, 1, 0, "", " px"), self.content))
         self._add(self._toggle_row("锁定宽高比", "node", "lockAspect", "缩放或修改宽高时保持当前比例；适合物品格与图片。"))
 
+        if embedded_parent is not None:
+            return
         align_row = QWidget(self.content)
         layout = QHBoxLayout(align_row)
         layout.setContentsMargins(0, 2, 0, 0)

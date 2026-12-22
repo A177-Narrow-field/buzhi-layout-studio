@@ -43,6 +43,7 @@ PROP_NUMBER_LIMITS = {
     "scrollY": (0, 10000000, False), "scrollbarWidth": (2, 80, False), "scrollbarGap": (0, 240, False),
     "scrollbarRadius": (0, 80, False), "scrollbarThumbHeight": (0, 10000000, False),
     "scrollbarMinThumb": (4, 4000, False), "scrollbarBorderWidth": (0, 24, False),
+    "scrollbarOffsetX": (-20000, 20000, False), "scrollbarOffsetY": (-20000, 20000, False),
 }
 
 # v1.6.3：模块内嵌文字的坐标微调属于可选字段；旧工程未设置时不凭空写入，保持原序列化完全不变。
@@ -161,6 +162,8 @@ def _normalise_props(node_type: str, raw_props) -> dict:
             out[key] = value if value in C.SHAPE_KEYS else default
         elif key == "fit":
             out[key] = value if value in ("contain", "cover", "fill") else default
+        elif key == "scrollbarSide":
+            out[key] = value if value in {item[0] for item in C.SCROLLBAR_SIDE_CHOICES} else default
         elif key == "assetId":
             out[key] = value if isinstance(value, str) and value in pixel_art.ASSETS else ""
         elif key == "count":
@@ -250,6 +253,11 @@ def normalise_node(raw_node, seen_ids: set | None = None) -> dict:
     }
     if "rotation" in raw_node:
         node["rotation"] = clean_number(raw_node.get("rotation"), -360, 360, False, 0)
+    # v1.6.4：可选的内嵌关系。只有普通模块可以写 parentId；引用必须指向同一文档的长页节点。
+    # 旧工程没有此字段，不凭空添加；normalise_document 会清掉悬空引用和长页套长页。
+    parent_id = raw_node.get("parentId")
+    if node_type != "scroll" and isinstance(parent_id, str) and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", parent_id) and parent_id != node_id:
+        node["parentId"] = parent_id
     return node
 
 
@@ -331,6 +339,11 @@ def normalise_document(raw) -> dict:
         raise LayoutError(f"节点数量超过上限 {MAX_NODES}。请拆分工程或删除部分模块。")
     seen = set()
     nodes = [normalise_node(item, seen) for item in raw_nodes]
+    by_id = {node["id"]: node for node in nodes}
+    for node in nodes:
+        parent_id = node.get("parentId")
+        if parent_id is not None and (by_id.get(parent_id, {}).get("type") != "scroll" or by_id[parent_id]["id"] == node["id"]):
+            node.pop("parentId", None)
     return {
         "format": C.FORMAT,
         "version": C.FORMAT_VERSION,
@@ -478,6 +491,30 @@ def selected_nodes(doc: dict, ids) -> list:
     return [node for node in doc.get("nodes", []) if node.get("id") in wanted]
 
 
+def node_parent_id(node: dict | None) -> str | None:
+    """返回内嵌长页的 id；普通顶层节点返回 None。"""
+    value = node.get("parentId") if isinstance(node, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
+def top_level_nodes(doc: dict) -> list[dict]:
+    """画布直属图层（不含长页内嵌内容），保持文档顺序。"""
+    return [node for node in doc.get("nodes", []) if not node_parent_id(node)]
+
+
+def scroll_children(doc: dict, parent_id: str, *, visible_only: bool = False) -> list[dict]:
+    """某个长页的直接内嵌模块，文档顺序即内容内的前后层级。"""
+    return [node for node in doc.get("nodes", [])
+            if node_parent_id(node) == parent_id and (not visible_only or node.get("visible", True))]
+
+
+def subtree_ids(doc: dict, ids) -> list[str]:
+    """所选节点及其内嵌子模块；删除/复制长页时不能丢下孤儿。"""
+    wanted = set(ids)
+    wanted.update(node["id"] for node in doc.get("nodes", []) if node_parent_id(node) in wanted)
+    return [node["id"] for node in doc.get("nodes", []) if node["id"] in wanted]
+
+
 def rotated_corners(frame: dict, rotation) -> list[tuple[float, float]]:
     x, y, w, h = (float(frame[k]) for k in ("x", "y", "width", "height"))
     angle = float(rotation or 0)
@@ -507,7 +544,8 @@ def selection_bounds(doc: dict, ids) -> dict | None:
 # ---------------------------------------------------------------------------
 
 def delete_nodes(doc: dict, ids) -> list:
-    wanted = set(ids)
+    # 删除长页会连同其内嵌页面内容一起删除；一次撤销整体恢复。
+    wanted = set(subtree_ids(doc, ids))
     doc["nodes"] = [n for n in doc["nodes"] if n["id"] not in wanted]
     return [n["id"] for n in doc["nodes"]]
 
@@ -522,30 +560,48 @@ def nudge_nodes(doc: dict, ids, dx: float, dy: float) -> None:
 
 def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:
     wanted = set(ids)
+    selected = [node["id"] for node in doc["nodes"] if node["id"] in wanted]
+    members = set(subtree_ids(doc, selected))
+    id_map = {node["id"]: C.new_id("n") for node in doc["nodes"] if node["id"] in members}
     copies = []
+    selected_copies = []
     for node in list(doc["nodes"]):
-        if node["id"] not in wanted:
+        if node["id"] not in members:
             continue
         new_node = copy.deepcopy(node)
-        new_node["id"] = C.new_id("n")
+        new_node["id"] = id_map[node["id"]]
         new_node["name"] = (node["name"] + " 副本")[:80]
-        new_node["frame"]["x"] = clean_number(new_node["frame"]["x"] + offset, -100000, 100000)
-        new_node["frame"]["y"] = clean_number(new_node["frame"]["y"] + offset, -100000, 100000)
+        if node_parent_id(node) in id_map:
+            # 长页副本里的子模块：跟随新长页，保留在页面内的相对位置。
+            new_node["parentId"] = id_map[node_parent_id(node)]
+        else:
+            new_node["frame"]["x"] = clean_number(new_node["frame"]["x"] + offset, -100000, 100000)
+            new_node["frame"]["y"] = clean_number(new_node["frame"]["y"] + offset, -100000, 100000)
         copies.append(new_node)
+        if node["id"] in wanted:
+            selected_copies.append(new_node["id"])
     doc["nodes"].extend(copies)
-    return [n["id"] for n in copies]
+    return selected_copies
 
 
 def copy_payload(doc: dict, ids) -> dict | None:
     nodes = selected_nodes(doc, ids)
     if not nodes:
         return None
-    bounds = selection_bounds(doc, ids)
+    roots = [n for n in nodes if not node_parent_id(n)]
+    bounds = selection_bounds(doc, [n["id"] for n in roots]) if roots else selection_bounds(doc, ids)
+    if not bounds:
+        return None
     saved = []
-    for node in nodes:
+    for node_id in subtree_ids(doc, [n["id"] for n in nodes]):
+        node = get_node(doc, node_id)
+        if node is None:
+            continue
         item = copy.deepcopy(node)
-        item["frame"]["x"] = clean_number(node["frame"]["x"] - bounds["x"])
-        item["frame"]["y"] = clean_number(node["frame"]["y"] - bounds["y"])
+        if not node_parent_id(node):
+            # 顶层节点保存为相对所选组合左上角的坐标；子模块继续用相对于父长页的页面坐标。
+            item["frame"]["x"] = clean_number(node["frame"]["x"] - bounds["x"])
+            item["frame"]["y"] = clean_number(node["frame"]["y"] - bounds["y"])
         saved.append(item)
     return {"origin": [bounds["x"], bounds["y"]], "nodes": saved}
 
@@ -553,13 +609,26 @@ def copy_payload(doc: dict, ids) -> dict | None:
 def paste_payload(doc: dict, payload: dict, cascade: int = 0) -> list:
     if not payload or not payload.get("nodes"):
         return []
+    saved_nodes = payload["nodes"]
     delta = 18 * (cascade + 1)
+    id_map = {saved["id"]: C.new_id("n") for saved in saved_nodes}
     new_ids = []
-    for saved in payload["nodes"]:
+    for saved in saved_nodes:
         item = copy.deepcopy(saved)
-        item["id"] = C.new_id("n")
-        item["frame"]["x"] = clean_number(item["frame"]["x"] + payload.get("origin", [0, 0])[0] + delta, -100000, 100000)
-        item["frame"]["y"] = clean_number(item["frame"]["y"] + payload.get("origin", [0, 0])[1] + delta, -100000, 100000)
+        old_id = item["id"]
+        item["id"] = id_map[old_id]
+        parent_id = node_parent_id(item)
+        if parent_id in id_map:
+            # 复制出的子模块挂到新的父长页副本下，保持页面内坐标。
+            item["parentId"] = id_map[parent_id]
+        elif parent_id and get_node(doc, parent_id) is not None:
+            # 只复制了长页里的若干子模块：仍放回原长页，稍微错开。
+            item["frame"]["x"] = clean_number(item["frame"]["x"] + delta, -100000, 100000)
+            item["frame"]["y"] = clean_number(item["frame"]["y"] + delta, -100000, 100000)
+        else:
+            item.pop("parentId", None)
+            item["frame"]["x"] = clean_number(item["frame"]["x"] + payload.get("origin", [0, 0])[0] + delta, -100000, 100000)
+            item["frame"]["y"] = clean_number(item["frame"]["y"] + payload.get("origin", [0, 0])[1] + delta, -100000, 100000)
         doc["nodes"].append(item)
         new_ids.append(item["id"])
     return new_ids
@@ -665,10 +734,11 @@ def instantiate_nodes(template_nodes, doc: dict, cascade_step: int = 0, center_c
     if not template_nodes:
         return []
     source = copy.deepcopy(template_nodes)
-    min_x = min(n["frame"]["x"] for n in source)
-    min_y = min(n["frame"]["y"] for n in source)
-    bw = max(n["frame"]["x"] + n["frame"]["width"] for n in source) - min_x
-    bh = max(n["frame"]["y"] + n["frame"]["height"] for n in source) - min_y
+    roots = [n for n in source if not node_parent_id(n)] or source
+    min_x = min(n["frame"]["x"] for n in roots)
+    min_y = min(n["frame"]["y"] for n in roots)
+    bw = max(n["frame"]["x"] + n["frame"]["width"] for n in roots) - min_x
+    bh = max(n["frame"]["y"] + n["frame"]["height"] for n in roots) - min_y
     sw, sh = doc["screen"]["width"], doc["screen"]["height"]
     offset = (cascade_step % 7) * 14
     bx = (sw - bw) / 2 + offset
@@ -682,30 +752,54 @@ def instantiate_nodes(template_nodes, doc: dict, cascade_step: int = 0, center_c
     else:
         by = 8
     out = []
+    id_map = {}
     for item in source:
         node = normalise_node(item, set(n["id"] for n in out))
-        # 模板内的节点（或组合）统一生成新 id，避免重复。
-        node["id"] = C.new_id("n")
-        node["frame"]["x"] = clean_number(bx + node["frame"]["x"] - min_x, -100000, 100000)
-        node["frame"]["y"] = clean_number(by + node["frame"]["y"] - min_y, -100000, 100000)
-        if center_constraints:
+        # 模板内的节点（或组合）统一生成新 id，避免重复；内嵌子模块稍后重映射到新父长页。
+        old_id = item.get("id") if isinstance(item.get("id"), str) else node["id"]
+        id_map[old_id] = C.new_id("n")
+        node["id"] = id_map[old_id]
+        if not node_parent_id(node):
+            node["frame"]["x"] = clean_number(bx + node["frame"]["x"] - min_x, -100000, 100000)
+            node["frame"]["y"] = clean_number(by + node["frame"]["y"] - min_y, -100000, 100000)
+        if center_constraints and not node_parent_id(node):
             node["constraints"] = {"h": "center", "v": "middle"}
         out.append(node)
+    by_new_id = {n["id"]: n for n in out}
+    for node in out:
+        parent_id = node_parent_id(node)
+        if parent_id is not None:
+            new_parent = id_map.get(parent_id)
+            if new_parent and by_new_id.get(new_parent, {}).get("type") == "scroll":
+                node["parentId"] = new_parent
+            else:
+                node.pop("parentId", None)
     return out
 
 
 def relative_nodes(doc: dict, ids) -> tuple[list, dict] | tuple[None, None]:
-    """把选中的节点转成相对组合模板（左上角归零，取消画布约束）。"""
+    """把选中的节点转成相对组合模板（左上角归零，取消画布约束）；内嵌关系随父长页保留。"""
     payload = copy_payload(doc, ids)
     if not payload:
         return None, None
     nodes = []
+    id_map = {}
     for item in payload["nodes"]:
+        old_id = item["id"]
         item["id"] = C.new_id("n")
+        id_map[old_id] = item["id"]
         item["constraints"] = {"h": "left", "v": "top"}
         nodes.append(item)
-    bounds = {"width": max(n["frame"]["x"] + n["frame"]["width"] for n in nodes),
-              "height": max(n["frame"]["y"] + n["frame"]["height"] for n in nodes)}
+    for item in nodes:
+        parent_id = node_parent_id(item)
+        if parent_id is not None:
+            if parent_id in id_map:
+                item["parentId"] = id_map[parent_id]
+            else:
+                item.pop("parentId", None)
+    roots = [n for n in nodes if not node_parent_id(n)]
+    bounds = {"width": max(n["frame"]["x"] + n["frame"]["width"] for n in roots),
+              "height": max(n["frame"]["y"] + n["frame"]["height"] for n in roots)}
     return nodes, bounds
 
 
@@ -749,6 +843,9 @@ def rebase_for_screen(doc: dict, width: int, height: int, name: str | None = Non
         out["screen"]["grid"] = max(1, int(round(out["screen"]["grid"] * (sx + sy) / 2)))
     else:
         for node in out["nodes"]:
+            if node_parent_id(node):
+                # 内嵌页面内容跟随父长页排版；不按画布响应约束单独移动或拉伸。
+                continue
             f = node["frame"]
             h, v = node["constraints"].get("h"), node["constraints"].get("v")
             if h == "center":

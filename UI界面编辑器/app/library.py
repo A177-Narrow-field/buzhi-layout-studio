@@ -480,15 +480,18 @@ class TemplatesPanel(QWidget):
 
 
 class LayerRow(QFrame):
-    def __init__(self, node: dict, store: EditorStore, parent=None):
+    def __init__(self, node: dict, store: EditorStore, parent=None, *, depth: int = 0, parent_name: str = ""):
         super().__init__(parent)
         self.node_id = node["id"]
         self.store = store
+        self.parent_name = parent_name
         self.setObjectName("layerRow")
         self.setFixedHeight(34)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if depth:
+            self.setProperty("embeddedLayer", True)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 1, 3, 1)
+        layout.setContentsMargins(6 + depth * 16, 1, 3, 1)
         layout.setSpacing(5)
         meta = C.TYPE_META[node["type"]]
         icon_label = QLabel(self)
@@ -501,7 +504,7 @@ class LayerRow(QFrame):
         self.name_label = QLabel(elided, self)
         self.name_label.setObjectName("layerName")
         self.name_label.setProperty("hiddenNode", not node.get("visible", True))
-        self.name_label.setToolTip(name_text)
+        self.name_label.setToolTip(f'{name_text} · 内嵌于长页「{parent_name}」，随页面滚动' if parent_name else name_text)
         self.name_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.name_label.setMinimumWidth(40)
         layout.addWidget(self.name_label, 1)
@@ -550,7 +553,7 @@ class LayerRow(QFrame):
         """节点结构没变时原地刷新名称/可见/锁定，不重建整张列表（撤销属性时更平滑）。"""
         name_text = node["name"]
         self.name_label.setText(name_text if len(name_text) <= 21 else name_text[:20] + "…")
-        self.name_label.setToolTip(name_text)
+        self.name_label.setToolTip(f'{name_text} · 内嵌于长页「{self.parent_name}」，随页面滚动' if self.parent_name else name_text)
         hidden = not node.get("visible", True)
         if bool(self.name_label.property("hiddenNode")) != hidden:
             self.name_label.setProperty("hiddenNode", hidden)
@@ -630,12 +633,24 @@ class LayersPanel(QWidget):
             if not self._sync_existing_rows():
                 self.refresh()
 
+    def _layer_nodes(self) -> list[tuple[dict, int, str]]:
+        """图层面板顺序：每个顶层模块后紧跟它的内嵌子模块（缩进一层），仍在画面上的前后顺序。"""
+        rows = []
+        for node in reversed(self.store.doc["nodes"]):
+            if M.node_parent_id(node):
+                continue
+            rows.append((node, 0, ""))
+            for child in reversed(M.scroll_children(self.store.doc, node["id"])):
+                rows.append((child, 1, node["name"]))
+        return rows
+
     def _sync_existing_rows(self) -> bool:
         nodes = self.store.doc["nodes"]
-        wanted = [n["id"] for n in reversed(nodes)]
+        ordered = self._layer_nodes()
+        wanted = [n["id"] for n, _depth, _parent in ordered]
         if wanted != list(self.rows):
             return False
-        for node in nodes:
+        for node, _depth, _parent in ordered:
             self.rows[node["id"]].sync_from_node(node)
         self.count_label.setText(f"{len(nodes)} 个模块")
         self._update_buttons()
@@ -650,8 +665,8 @@ class LayersPanel(QWidget):
         clear_layout(self.content_layout)
         self.rows = {}
         nodes = self.store.doc["nodes"]
-        for node in reversed(nodes):
-            row = LayerRow(node, self.store, self.content)
+        for node, depth, parent_name in self._layer_nodes():
+            row = LayerRow(node, self.store, self.content, depth=depth, parent_name=parent_name)
             row.set_selected(node["id"] in self.store.selection)
             self.rows[node["id"]] = row
             self.content_layout.addWidget(row)

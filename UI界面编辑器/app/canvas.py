@@ -10,7 +10,7 @@ import math
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QColor, QCursor, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap, QPolygonF, QRegion, QShortcut)
+                           QPixmap, QPolygonF, QRegion, QShortcut, QTransform)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from . import catalog as C
@@ -161,6 +161,95 @@ class CanvasView(QWidget):
     def frame_to_widget(self, frame: dict) -> QRectF:
         return QRectF(self.origin.x() + frame["x"] * self.zoom, self.origin.y() + frame["y"] * self.zoom,
                       frame["width"] * self.zoom, frame["height"] * self.zoom)
+
+    # ------------------------------------------------------------------ 内嵌长页的几何桥接
+    def _parent_of(self, node: dict | None):
+        parent_id = M.node_parent_id(node)
+        return self.store.node(parent_id) if parent_id else None
+
+    def _children_of(self, parent: dict) -> list[dict]:
+        return M.scroll_children(self.store.doc, parent["id"])
+
+    def _point_in_node_local(self, node: dict, doc_point: QPointF) -> QPointF | None:
+        """把画布设计坐标投到顶层节点自身未旋转的局部坐标；不在外框内返回 None。"""
+        f = node["frame"]
+        cx, cy = f["x"] + f["width"] / 2.0, f["y"] + f["height"] / 2.0
+        dx, dy = doc_point.x() - cx, doc_point.y() - cy
+        angle = float(node.get("rotation", 0) or 0)
+        if angle:
+            rad = math.radians(angle)
+            dx, dy = dx * math.cos(rad) + dy * math.sin(rad), -dx * math.sin(rad) + dy * math.cos(rad)
+        lx, ly = cx + dx, cy + dy
+        if f["x"] <= lx <= f["x"] + f["width"] and f["y"] <= ly <= f["y"] + f["height"]:
+            return QPointF(lx, ly)
+        return None
+
+    def _child_content_point(self, parent: dict, doc_point: QPointF) -> QPointF | None:
+        """设计坐标 → 长页正文内容坐标（已含当前滚动偏移），含父长页旋转的逆变换。"""
+        local = self._point_in_node_local(parent, doc_point)
+        if local is None:
+            return None
+        f = parent["frame"]
+        pf = QRectF(0, 0, f["width"], f["height"])
+        m = DocumentRenderer.scroll_metrics(parent["props"], pf, self._children_of(parent))
+        px, py = local.x() - f["x"], local.y() - f["y"]
+        if not m["body"].contains(QPointF(px, py)):
+            return None
+        return QPointF(px - m["body"].left(), py - m["body"].top() + m["offset"])
+
+    def _scroll_widget_transform(self, parent: dict) -> QTransform:
+        """父长页未旋转的局部坐标 (0..w, 0..h) → 控件像素坐标。"""
+        f = parent["frame"]
+        t = QTransform()
+        t.translate(self.origin.x(), self.origin.y())
+        t.scale(self.zoom, self.zoom)
+        t.translate(float(f["x"]), float(f["y"]))
+        angle = float(parent.get("rotation", 0) or 0)
+        if angle:
+            t.translate(f["width"] / 2.0, f["height"] / 2.0)
+            t.rotate(angle)
+            t.translate(-f["width"] / 2.0, -f["height"] / 2.0)
+        return t
+
+    def _child_widget_transform(self, node: dict) -> QTransform | None:
+        """内嵌模块自身未旋转局部坐标 (0..w, 0..h) → 控件像素坐标，含父长页旋转、滚动和子旋转。"""
+        parent = self._parent_of(node)
+        if parent is None:
+            return None
+        t = self._scroll_widget_transform(parent)
+        pf = parent["frame"]
+        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, pf["width"], pf["height"]), self._children_of(parent))
+        f = node["frame"]
+        t.translate(m["body"].left() + float(f["x"]), m["body"].top() - m["offset"] + float(f["y"]))
+        angle = float(node.get("rotation", 0) or 0)
+        if angle:
+            t.translate(f["width"] / 2.0, f["height"] / 2.0)
+            t.rotate(angle)
+            t.translate(-f["width"] / 2.0, -f["height"] / 2.0)
+        return t
+
+    def _child_widget_polygon(self, node: dict) -> QPolygonF:
+        t = self._child_widget_transform(node)
+        f = node["frame"]
+        if t is None:
+            return QPolygonF(self.frame_to_widget(f))
+        return t.map(QPolygonF([QPointF(0, 0), QPointF(f["width"], 0), QPointF(f["width"], f["height"]), QPointF(0, f["height"])]))
+
+    def _scroll_body_widget_path(self, parent: dict) -> QPainterPath:
+        pf = parent["frame"]
+        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, pf["width"], pf["height"]), self._children_of(parent))
+        body = m["body"]
+        t = self._scroll_widget_transform(parent)
+        polygon = t.map(QPolygonF([body.topLeft(), body.topRight(), body.bottomRight(), body.bottomLeft()]))
+        path = QPainterPath()
+        path.addPolygon(polygon)
+        path.closeSubpath()
+        return path
+
+    def _node_center_widget(self, node: dict) -> QPointF:
+        t = self._child_widget_transform(node)
+        f = node["frame"]
+        return t.map(QPointF(f["width"] / 2.0, f["height"] / 2.0)) if t is not None else self.frame_to_widget(f).center()
 
     def _clamp_origin(self) -> None:
         cw = self.store.doc["screen"]["width"] * self.zoom
@@ -379,6 +468,11 @@ class CanvasView(QWidget):
                 rect = self.frame_to_widget(node["frame"])
                 hidden = not node.get("visible", True)
                 locked = node.get("locked", False)
+                parent = self._parent_of(node)
+                painter.save()
+                if parent is not None:
+                    # 内嵌模块的选框/手柄只能出现在父长页的可见正文视口内，随滚动一起被裁切。
+                    painter.setClipPath(self._scroll_body_widget_path(parent), Qt.ClipOperation.IntersectClip)
                 if hidden:
                     color = QColor(130, 150, 160, 170)
                     pen = QPen(color, 1.2, Qt.PenStyle.DashLine)
@@ -395,7 +489,17 @@ class CanvasView(QWidget):
                 painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 angle = float(node.get("rotation", 0) or 0)
-                if angle:
+                if parent is not None:
+                    polygon = self._child_widget_polygon(node)
+                    painter.drawPolygon(polygon)
+                    if multi and not hidden and not locked:
+                        flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
+                        flow.setDashPattern([6.0, 6.0])
+                        flow.setDashOffset(-self._march_phase)
+                        flow.setCosmetic(True)
+                        painter.setPen(flow)
+                        painter.drawPolygon(polygon)
+                elif angle:
                     painter.save()
                     painter.translate(rect.center())
                     painter.rotate(angle)
@@ -418,8 +522,9 @@ class CanvasView(QWidget):
                         flow.setCosmetic(True)
                         painter.setPen(flow)
                         painter.drawRect(rect)
-            if len(nodes) == 1 and nodes[0].get("visible", True) and not nodes[0].get("locked", False):
-                self._paint_handles(painter, nodes[0])
+                if len(nodes) == 1 and node.get("visible", True) and not node.get("locked", False):
+                    self._paint_handles(painter, node)
+                painter.restore()
 
         # 拖动时的对齐参考线
         if self.guides:
@@ -476,6 +581,13 @@ class CanvasView(QWidget):
 
     # ------------------------------------------------------------------ 几何辅助
     def _handle_centers(self, node: dict) -> dict[str, QPointF]:
+        child_transform = self._child_widget_transform(node)
+        if child_transform is not None:
+            w, h = float(node["frame"]["width"]), float(node["frame"]["height"])
+            return {name: child_transform.map(pt) for name, pt in {
+                "nw": QPointF(0, 0), "n": QPointF(w / 2.0, 0), "ne": QPointF(w, 0), "e": QPointF(w, h / 2.0),
+                "se": QPointF(w, h), "s": QPointF(w / 2.0, h), "sw": QPointF(0, h), "w": QPointF(0, h / 2.0),
+            }.items()}
         r = self.frame_to_widget(node["frame"])
         cx, cy = r.center().x(), r.center().y()
         points = {
@@ -517,15 +629,21 @@ class CanvasView(QWidget):
         node = nodes[0]
         if not node.get("visible", True) or node.get("locked", False):
             return None
-        rect = self.frame_to_widget(node["frame"])
-        cx, cy = rect.center().x(), rect.center().y()
-        rad = math.radians(float(node.get("rotation", 0) or 0))
-        cos, sin = math.cos(rad), math.sin(rad)
-        dx, dy = pos.x() - cx, pos.y() - cy
-        local_x = cx + dx * cos + dy * sin
-        local_y = cy - dx * sin + dy * cos
-        if rect.left() < local_x < rect.right() and rect.top() < local_y < rect.bottom():
-            return None
+        if self._parent_of(node) is not None:
+            polygon = self._child_widget_polygon(node)
+            if polygon.containsPoint(pos, Qt.FillRule.OddEvenFill):
+                return None
+            cx, cy = self._node_center_widget(node).x(), self._node_center_widget(node).y()
+        else:
+            rect = self.frame_to_widget(node["frame"])
+            cx, cy = rect.center().x(), rect.center().y()
+            rad = math.radians(float(node.get("rotation", 0) or 0))
+            cos, sin = math.cos(rad), math.sin(rad)
+            dx, dy = pos.x() - cx, pos.y() - cy
+            local_x = cx + dx * cos + dy * sin
+            local_y = cy - dx * sin + dy * cos
+            if rect.left() < local_x < rect.right() and rect.top() < local_y < rect.bottom():
+                return None
         centers = self._handle_centers(node)
         for direction in ("nw", "ne", "se", "sw"):
             corner = centers[direction]
@@ -569,17 +687,30 @@ class CanvasView(QWidget):
     def _hit_node(self, pos: QPointF):
         p = self.widget_to_doc(pos)
         for node in reversed(self.store.doc["nodes"]):
-            if not node.get("visible", True):
+            if node.get("parentId") or not node.get("visible", True):
                 continue
-            f = node["frame"]
-            angle = float(node.get("rotation", 0) or 0)
-            if angle:
-                cx, cy = f["x"] + f["width"] / 2, f["y"] + f["height"] / 2
-                rad = math.radians(angle)
-                dx, dy = p.x() - cx, p.y() - cy
-                p = QPointF(cx + dx * math.cos(rad) + dy * math.sin(rad),
-                            cy - dx * math.sin(rad) + dy * math.cos(rad))
-            if f["x"] <= p.x() <= f["x"] + f["width"] and f["y"] <= p.y() <= f["y"] + f["height"]:
+            local = self._point_in_node_local(node, p)
+            if local is None:
+                continue
+            if node.get("type") == "scroll":
+                f = node["frame"]
+                m = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(node))
+                body_point = QPointF(local.x() - f["x"] - m["body"].left(), local.y() - f["y"] - m["body"].top() + m["offset"])
+                if m["body"].contains(QPointF(local.x() - f["x"], local.y() - f["y"])) and not node.get("locked", False):
+                    for child in reversed(self._children_of(node)):
+                        if not child.get("visible", True):
+                            continue
+                        cf = child["frame"]
+                        cx, cy = cf["width"] / 2.0, cf["height"] / 2.0
+                        dx, dy = body_point.x() - cf["x"] - cx, body_point.y() - cf["y"] - cy
+                        # 子模块按自己的中心旋转；落在它旋转后的外框且仍在正文视口内才命中。
+                        rad = math.radians(float(child.get("rotation", 0) or 0))
+                        lx = cx + dx * math.cos(rad) + dy * math.sin(rad)
+                        ly = cy - dx * math.sin(rad) + dy * math.cos(rad)
+                        if 0 <= lx <= cf["width"] and 0 <= ly <= cf["height"]:
+                            return child["id"]
+                return node["id"]
+            if 0 <= local.x() - node["frame"]["x"] <= node["frame"]["width"] and 0 <= local.y() - node["frame"]["y"] <= node["frame"]["height"]:
                 return node["id"]
         return None
 
@@ -590,7 +721,7 @@ class CanvasView(QWidget):
         ys = [0.0, h / 2.0, h]
         exclude = set(exclude_ids)
         for node in self.store.doc["nodes"]:
-            if node["id"] in exclude or not node.get("visible", True):
+            if node["id"] in exclude or node.get("parentId") or not node.get("visible", True):
                 continue
             f = node["frame"]
             xs += [float(f["x"]), float(f["x"] + f["width"] / 2.0), float(f["x"] + f["width"])]
@@ -689,23 +820,34 @@ class CanvasView(QWidget):
             else:
                 self.setCursor(Qt.CursorShape.ArrowCursor)
 
-    def _scroll_node_at_widget(self, pos: QPointF):
-        """鼠标位于长页内容上时由它消费滚轮（即使文字上方还叠着其它注记）。"""
-        p0 = self.widget_to_doc(pos)
+    def _scroll_node_at_doc(self, point: QPointF):
+        """设计坐标处最上层的可见长页（内嵌子模块不拦截，滚轮始终滚动它所在的长页）。"""
         for node in reversed(self.store.doc["nodes"]):
-            if node.get("type") != "scroll" or not node.get("visible", True):
+            if node.get("parentId") or node.get("type") != "scroll" or not node.get("visible", True):
                 continue
-            f = node["frame"]
-            px, py = p0.x(), p0.y()
-            angle = float(node.get("rotation", 0) or 0)
-            if angle:
-                cx, cy = f["x"] + f["width"] / 2, f["y"] + f["height"] / 2
-                rad = math.radians(angle)
-                dx, dy = px - cx, py - cy
-                px, py = cx + dx * math.cos(rad) + dy * math.sin(rad), cy - dx * math.sin(rad) + dy * math.cos(rad)
-            if f["x"] <= px <= f["x"] + f["width"] and f["y"] <= py <= f["y"] + f["height"]:
+            if self._point_in_node_local(node, point) is not None:
                 return node
         return None
+
+    def _scroll_node_at_widget(self, pos: QPointF):
+        """鼠标位于长页内容上时由它消费滚轮（即使文字上方还叠着其它注记）。"""
+        return self._scroll_node_at_doc(self.widget_to_doc(pos))
+
+    def scroll_drop_context(self, doc_point: QPointF) -> dict | None:
+        """拖放/插入落点若在长页正文视口内，返回父长页及对应的内容坐标。"""
+        parent = self._scroll_node_at_doc(doc_point)
+        if parent is None or parent.get("locked", False):
+            return None
+        content = self._child_content_point(parent, doc_point)
+        if content is None:
+            return None
+        return {"parent": parent, "point": content}
+
+    def scroll_center_content_point(self, parent: dict) -> QPointF:
+        """父长页当前可见正文的中心，换算成页面内容坐标（插入时自动加上当前滚动偏移）。"""
+        f = parent["frame"]
+        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(parent))
+        return QPointF(m["body"].width() / 2.0, m["body"].height() / 2.0 + m["offset"])
 
     def scroll_node_by(self, node_id: str, pixel_delta: float) -> bool:
         """滚动指定长页；同一段连续滚轮合并为一步可撤销的“滚动长页内容”。"""
@@ -713,7 +855,7 @@ class CanvasView(QWidget):
         if node is None or node.get("type") != "scroll":
             return False
         f = node["frame"]
-        bounds = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, f["width"], f["height"]))
+        bounds = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(node))
         current = bounds["offset"]
         wanted = round(max(0.0, min(bounds["max_scroll"], current + float(pixel_delta))), 2)
         if abs(wanted - float(node["props"].get("scrollY", 0) or 0)) < 0.01:
@@ -730,18 +872,24 @@ class CanvasView(QWidget):
         return changed
 
     def wheelEvent(self, event) -> None:
+        delta = event.angleDelta().y()
+        if not delta and event.pixelDelta().y():
+            delta = event.pixelDelta().y() * 8
+        # v1.6.4 解决放大/滚动冲突：Ctrl+滚轮永远缩放（即使指针在长页或内嵌模块上）；
+        # 不按 Ctrl 时，长页上的滚轮优先滚动它自身，普通画布区域仍是直接缩放。
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            if delta:
+                self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
+            event.accept()
+            return
         target = self._scroll_node_at_widget(event.position())
         if target is not None:
-            delta = event.angleDelta().y()
-            if not delta and event.pixelDelta().y():
-                delta = event.pixelDelta().y() * 8
             if delta:
                 props = target["props"]
                 step = max(24.0, float(props.get("fontSize", 14) or 14) * float(props.get("lineHeight", 1.5) or 1.5) * 2.0)
                 self.scroll_node_by(target["id"], -delta / 120.0 * step)
             event.accept()
             return
-        delta = event.angleDelta().y()
         if delta:
             self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
         event.accept()
@@ -788,7 +936,7 @@ class CanvasView(QWidget):
             return
         if rotate_corner:
             node = self.store.selected_nodes()[0]
-            center = self.frame_to_widget(node["frame"]).center()
+            center = self._node_center_widget(node)
             self.store.begin_edit(f"canvas:rotate:{node['id']}", "旋转模块")
             self.drag = {
                 "mode": "rotate", "corner": rotate_corner, "node_id": node["id"],
@@ -880,11 +1028,25 @@ class CanvasView(QWidget):
                 dy = 0.0
             else:
                 dx = 0.0
-        if self.snap_enabled and not (modifiers & Qt.KeyboardModifier.ControlModifier):
-            dx, dy, guides = self._snap_move(drag["bounds"], dx, dy, drag["frames"].keys())
+        frames = drag["frames"]
+        first = self.store.node(next(iter(frames))) if frames else None
+        parent = self._parent_of(first)
+        local_dx, local_dy = dx, dy
+        if parent is not None:
+            # 长页旋转时，鼠标在画布上的位移要先转回父长页的页面坐标，再写入子模块局部 X/Y。
+            angle = math.radians(float(parent.get("rotation", 0) or 0))
+            local_dx = dx * math.cos(angle) + dy * math.sin(angle)
+            local_dy = -dx * math.sin(angle) + dy * math.cos(angle)
+            guides = []
+            grid = max(1.0, float(self.store.doc["screen"].get("grid", 8) or 8))
+            if self.snap_enabled and not (modifiers & Qt.KeyboardModifier.ControlModifier):
+                local_dx = round(local_dx / grid) * grid
+                local_dy = round(local_dy / grid) * grid
+            dx, dy = local_dx, local_dy
+        elif self.snap_enabled and not (modifiers & Qt.KeyboardModifier.ControlModifier):
+            dx, dy, guides = self._snap_move(drag["bounds"], dx, dy, frames.keys())
         else:
             guides = []
-        frames = drag["frames"]
 
         def apply(doc):
             for node_id, initial in frames.items():
@@ -909,6 +1071,11 @@ class CanvasView(QWidget):
         handle = drag["handle"]
         dx = (pos.x() - drag["start"].x()) / drag["zoom"]
         dy = (pos.y() - drag["start"].y()) / drag["zoom"]
+        parent = self._parent_of(node)
+        if parent is not None:
+            # 将画布位移转到父长页坐标系；后续按子模块自身角度和局部宽高计算，保持内嵌控件几何正确。
+            pa = math.radians(float(parent.get("rotation", 0) or 0))
+            dx, dy = dx * math.cos(pa) + dy * math.sin(pa), -dx * math.sin(pa) + dy * math.cos(pa)
         ix, iy, iw, ih = float(initial["x"]), float(initial["y"]), float(initial["width"]), float(initial["height"])
         angle = float(node.get("rotation", 0) or 0)
         if angle:
@@ -963,7 +1130,7 @@ class CanvasView(QWidget):
         grid = max(1.0, float(self.store.doc["screen"].get("grid", 8) or 8))
         threshold = 7.0 / self.zoom
         guides = []
-        snap = self.snap_enabled and not (modifiers & Qt.KeyboardModifier.ControlModifier)
+        snap = parent is None and self.snap_enabled and not (modifiers & Qt.KeyboardModifier.ControlModifier)
         if snap:
             xs, ys = self._snap_lines({node["id"]})
             if "e" in handle:
@@ -1079,7 +1246,8 @@ class CanvasView(QWidget):
         self.marquee = rect
         matches = []
         for node in self.store.doc["nodes"]:
-            if not node.get("visible", True):
+            # 画布框选只选直属模块；长页内嵌内容通过点击或图层面板选择，避免把页面坐标误当成画布坐标。
+            if node.get("parentId") or not node.get("visible", True):
                 continue
             if float(node.get("rotation", 0) or 0):
                 f = M.selection_bounds(self.store.doc, [node["id"]])
@@ -1481,7 +1649,7 @@ class CanvasView(QWidget):
     def select_all(self) -> None:
         if self.preview:
             return
-        ids = [n["id"] for n in self.store.doc["nodes"] if n.get("visible", True)]
+        ids = [n["id"] for n in self.store.doc["nodes"] if not n.get("parentId") and n.get("visible", True)]
         self.store.set_selection(ids)
 
     def reorder_selection(self, direction: int) -> None:

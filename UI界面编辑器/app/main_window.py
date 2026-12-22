@@ -367,7 +367,7 @@ class MainWindow(QMainWindow):
         self.status_left.setObjectName("statusText")
         sl.addWidget(self.status_left)
         sl.addStretch(1)
-        hint2 = QLabel("滚轮：普通处缩放 / 长页上滚动 · 空格拖动画布 · 方向键微调 · F1 操作提示", status)
+        hint2 = QLabel("长页上滚轮滚动 · Ctrl+滚轮始终缩放 · 空格平移 · F1 操作提示", status)
         hint2.setObjectName("statusText")
         sl.addWidget(hint2)
         layout.addWidget(status)
@@ -513,7 +513,8 @@ class MainWindow(QMainWindow):
             if node:
                 f = node["frame"]
                 extra = " · 已锁定" if node.get("locked") else (" · 已隐藏" if not node.get("visible", True) else "")
-                self.status_left.setText(f'已选：{node["name"]} · {f["width"]:g} × {f["height"]:g}{extra}')
+                scope = "长页内 · " if M.node_parent_id(node) else ""
+                self.status_left.setText(f'已选：{scope}{node["name"]} · {f["width"]:g} × {f["height"]:g}{extra}')
         else:
             self.status_left.setText(f"已选 {len(ids)} 项 · 可整体移动 / 对齐 / 存为模板")
 
@@ -910,6 +911,49 @@ class MainWindow(QMainWindow):
             node["frame"]["x"] = round(node["frame"]["x"] + dx)
             node["frame"]["y"] = round(node["frame"]["y"] + dy)
 
+    def _selected_scroll_target(self) -> dict | None:
+        """没有拖放落点时：若只选中一个未锁定的可见长页，把新模块加入它的当前可见正文。"""
+        if len(self.store.selection) != 1:
+            return None
+        parent = self.store.node(self.store.selection[0])
+        if parent is None or parent.get("type") != "scroll" or parent.get("locked", False) or not parent.get("visible", True):
+            return None
+        point = self.canvas.scroll_center_content_point(parent)
+        # 阶梯错开后续插入，仍在当前可见正文内，连续添加不会完全重叠。
+        step = (self.insert_counter % 5) * 12
+        f = parent["frame"]
+        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, f["width"], f["height"]), M.scroll_children(self.store.doc, parent["id"]))
+        point.setX(max(24.0, min(m["body"].width() - 24.0, point.x() + step)))
+        point.setY(max(12.0, point.y() + step))
+        return {"parent": parent, "point": point}
+
+    def _embed_new_nodes(self, nodes: list[dict], target: dict | None) -> bool:
+        """把刚实例化的普通模块挂到长页 parentId 下；长页自身/已带层级的模板不嵌套，回退为顶层插入。"""
+        if not target or not nodes:
+            return False
+        if any(n.get("type") == "scroll" or n.get("parentId") for n in nodes):
+            return False
+        parent = self.store.node(target["parent"]["id"])
+        if parent is None or parent.get("type") != "scroll":
+            return False
+        point = target["point"]
+        f = parent["frame"]
+        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, f["width"], f["height"]), M.scroll_children(self.store.doc, parent["id"]))
+        min_x = min(n["frame"]["x"] for n in nodes)
+        min_y = min(n["frame"]["y"] for n in nodes)
+        max_x = max(n["frame"]["x"] + n["frame"]["width"] for n in nodes)
+        max_y = max(n["frame"]["y"] + n["frame"]["height"] for n in nodes)
+        bw, bh = max_x - min_x, max_y - min_y
+        body_w = m["body"].width()
+        left = round(float(point.x()) - bw / 2.0)
+        left = max(0, min(left, max(0, round(body_w - bw)))) if bw <= body_w else 0
+        top = max(0, round(float(point.y()) - bh / 2.0))
+        for node in nodes:
+            node["parentId"] = parent["id"]
+            node["frame"]["x"] = round(node["frame"]["x"] - min_x + left)
+            node["frame"]["y"] = round(node["frame"]["y"] - min_y + top)
+        return True
+
     def _on_library_item_dropped(self, item_id: str, widget_point: QPointF) -> None:
         if item_id in MOD.LIBRARY_ITEMS_BY_ID:
             self.add_library_item(item_id, drop_point=self.canvas.widget_to_doc(QPointF(widget_point)))
@@ -946,23 +990,26 @@ class MainWindow(QMainWindow):
             return
         if not getattr(self.library_panel, "default_text_enabled", False):
             MOD.blank_library_text(template)  # v1.4.0 默认空白控件；左栏开关打开才保留示例文字
+        target = self.canvas.scroll_drop_context(drop_point) if drop_point is not None else self._selected_scroll_target()
         if drop_point is None:
             drop_point = self._default_insert_point()
         new_nodes = M.instantiate_nodes(template, self.store.doc, cascade_step=self.insert_counter, center_constraints=True)
-        self._position_new_nodes_at(new_nodes, drop_point)
+        embedded = self._embed_new_nodes(new_nodes, target)
+        if not embedded:
+            self._position_new_nodes_at(new_nodes, drop_point)
         self.insert_counter += 1
         label = MOD.LIBRARY_ITEMS_BY_ID.get(item_id, {}).get("label", "模块")
         if len(new_nodes) == 1:
             self.store.finish_edit()
             self.store.mutate(lambda doc: doc["nodes"].extend(new_nodes), f"添加{label}", selection=[new_nodes[0]["id"]], reason="structure")
             QTimer.singleShot(0, lambda: self.canvas.setFocus(Qt.FocusReason.OtherFocusReason))
-            self.show_toast(f"已添加「{label}」，可在右侧修改内容与外观")
+            self.show_toast(f"已添加「{label}」到长页内，随页面一起滚动" if embedded else f"已添加「{label}」，可在右侧修改内容与外观", 3400 if embedded else 2400)
         else:
             self.store.finish_edit()
             ids = [n["id"] for n in new_nodes]
             self.store.mutate(lambda doc: doc["nodes"].extend(new_nodes), f"添加{label}", selection=ids, reason="structure")
             QTimer.singleShot(0, lambda: self.canvas.setFocus(Qt.FocusReason.OtherFocusReason))
-            self.show_toast(f"已添加「{label}」：{len(new_nodes)} 个可单独修改的模块")
+            self.show_toast(f"已添加「{label}」到长页内：{len(new_nodes)} 个可单独修改的模块" if embedded else f"已添加「{label}」：{len(new_nodes)} 个可单独修改的模块", 3400 if embedded else 2400)
 
     def save_template_from_selection(self) -> None:
         self.store.finish_edit()
@@ -992,16 +1039,19 @@ class MainWindow(QMainWindow):
         if not template:
             return
         self.store.finish_edit()
+        target = self.canvas.scroll_drop_context(drop_point) if drop_point is not None else self._selected_scroll_target()
         if drop_point is None:
             drop_point = self._default_insert_point()
         new_nodes = M.instantiate_nodes(template["nodes"], self.store.doc, cascade_step=self.insert_counter, center_constraints=True)
-        self._position_new_nodes_at(new_nodes, drop_point)
+        embedded = self._embed_new_nodes(new_nodes, target)
+        if not embedded:
+            self._position_new_nodes_at(new_nodes, drop_point)
         self.insert_counter += 1
         if not new_nodes:
             return
         ids = [n["id"] for n in new_nodes]
         self.store.mutate(lambda doc: doc["nodes"].extend(new_nodes), f'插入模板「{template["name"]}」', selection=ids, reason="structure")
-        self.show_toast(f'已插入模板「{template["name"]}」：{len(new_nodes)} 个模块', 3000)
+        self.show_toast(f'已插入模板「{template["name"]}」到长页内：{len(new_nodes)} 个模块' if embedded else f'已插入模板「{template["name"]}」：{len(new_nodes)} 个模块', 3400 if embedded else 3000)
         QTimer.singleShot(0, lambda: self.canvas.setFocus(Qt.FocusReason.OtherFocusReason))
 
     def rename_template(self, template_id: str) -> None:
@@ -1343,15 +1393,17 @@ class MainWindow(QMainWindow):
                 self.show_toast("未导入：只支持 PNG / JPG / WebP / BMP / GIF 图片，单张≤6MB且需能正常解码。", 4200)
             return 0
         self.store.finish_edit()
+        target = self.canvas.scroll_drop_context(drop_point) if drop_point is not None else None
         new_nodes = []
         for index, (path, data_url, decoded) in enumerate(loaded):
             item = self._new_image_item(path, data_url, decoded)
             placed = M.instantiate_nodes([item], self.store.doc, cascade_step=self.insert_counter, center_constraints=True)
             self.insert_counter += 1
-            if drop_point is not None:
+            if drop_point is not None and target is None:
                 # 多张一起拖入时以落点为中心扇出小错位，避免完全重叠；位置仍夹在画布内。
                 self._position_new_nodes_at(placed, QPointF(float(drop_point.x()) + index * 14, float(drop_point.y()) + index * 14))
             new_nodes.extend(placed)
+        embedded = self._embed_new_nodes(new_nodes, target)
         ids = [node["id"] for node in new_nodes]
         label = "导入图片" if len(new_nodes) == 1 else f"导入{len(new_nodes)}张图片"
         if not self.store.mutate(lambda doc: doc["nodes"].extend(new_nodes), label, selection=ids, reason="structure"):
@@ -1364,6 +1416,8 @@ class MainWindow(QMainWindow):
             message = f"已导入 {len(new_nodes)} 张图片为独立图层：透明底、保留原图透明/半透明通道。"
         if skipped:
             message += f" 已跳过 {skipped} 个不支持/损坏/过大的文件。"
+        if embedded:
+            message = f"已把 {len(new_nodes)} 张图片放入长页内，随正文一起滚动；点选图片可调页面内坐标。" if len(new_nodes) > 1 else "已把图片放入长页内，随正文一起滚动；右侧 X/Y 是页面内容坐标。"
         self.show_toast(message, 3800)
         return len(new_nodes)
 

@@ -117,12 +117,16 @@ DEFAULT_PROPS = {
         "fontFamily": "sans", "fontSize": 14, "fontWeight": 500, "lineHeight": 1.5, "letterSpacing": 0,
         "titleSize": 18, "subtitleSize": 12, "textColor": "#dce9ee", "titleColor": "#f1f5f2", "subtitleColor": "#8fa8b5",
         "itemGap": 8, "contentPadding": 16, "divider": False, "dividerColor": "#2c4656",
-        "scrollY": 0, "showScrollbar": True, "scrollbarWidth": 8, "scrollbarGap": 8,
+        "scrollY": 0, "showScrollbar": True, "scrollbarSide": "right", "scrollbarWidth": 8, "scrollbarGap": 8,
+        "scrollbarOffsetX": 0, "scrollbarOffsetY": 0,
         "scrollbarRadius": 4, "scrollbarThumbHeight": 0, "scrollbarMinThumb": 24,
         "scrollbarTrack": "#09121a", "scrollbarThumb": "#53c6a9", "scrollbarBorder": "#00000000",
         "scrollbarBorderWidth": 0,
     },
 }
+
+# v1.6.4：长页滚动条可放左/右侧，再用 X/Y 微调位置（不改变滚动语义）。
+SCROLLBAR_SIDE_CHOICES = [("right", "右侧（默认）"), ("left", "左侧")]
 
 DEFAULT_BACKGROUND = {
     "type": "gradient", "from": "#0d1722", "to": "#17283a", "angle": 145,

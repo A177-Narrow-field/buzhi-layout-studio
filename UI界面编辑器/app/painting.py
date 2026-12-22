@@ -324,7 +324,7 @@ def _paint_flat_outline(p: QPainter, style: dict, rect: QRectF, path: QPainterPa
     if not layers:
         return
     p.save()
-    p.setClipPath(path)
+    p.setClipPath(path, Qt.ClipOperation.IntersectClip)
     for color, band in layers:
         p.fillRect(band, QColor(color))
     p.restore()
@@ -335,7 +335,7 @@ def _paint_hard_layers(p: QPainter, style: dict, rect: QRectF, path: QPainterPat
     if not layers:
         return
     p.save()
-    p.setClipPath(path)
+    p.setClipPath(path, Qt.ClipOperation.IntersectClip)
     for color, band in layers:
         p.fillRect(band, QColor(color))
     p.restore()
@@ -442,7 +442,7 @@ class DocumentRenderer:
 
     # ------------------------------------------------------------------ 单节点
     @classmethod
-    def paint_node(cls, p: QPainter, node: dict) -> None:
+    def paint_node(cls, p: QPainter, node: dict, children: list[dict] | None = None) -> None:
         p.save()
         opacity = float(node["style"].get("opacity", 100)) / 100.0
         if opacity < 0.999:
@@ -463,7 +463,10 @@ class DocumentRenderer:
         handler = handlers.get(node["type"])
         if handler:
             p.save()
-            handler(p, node, rect)
+            if node["type"] == "scroll":
+                handler(p, node, rect, children or [])
+            else:
+                handler(p, node, rect)
             p.restore()
         p.restore()
 
@@ -484,7 +487,7 @@ class DocumentRenderer:
         if inner_w <= 2:
             return
         p.save()
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         align_center = props.get("align", "left") == "center"
         flags_h = Qt.AlignmentFlag.AlignHCenter if align_center else Qt.AlignmentFlag.AlignLeft
         title_size = float(props.get("titleSize", 20))
@@ -522,7 +525,7 @@ class DocumentRenderer:
         path = rounded_or_cut_path(rect, style.get("corner", "round"), style.get("radius", 0))
         cls._surface(p, style, rect, path, gradient=True, shadow=True, bevel=True)
         p.save()
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         fs = float(props.get("fontSize", 15))
         font = make_font(fs, props.get("fontFamily", "sans"),
                          props.get("fontWeight", 600), letter_spacing=props.get("letterSpacing", 0))
@@ -599,7 +602,7 @@ class DocumentRenderer:
             top = rect.top()
         align = props.get("align", "left")
         p.save()
-        p.setClipRect(rect)
+        p.setClipRect(rect, Qt.ClipOperation.IntersectClip)
         p.setFont(font)
         p.setPen(parse_color(props.get("color", "#edf2ef")))
         for i, line in enumerate(lines):
@@ -635,7 +638,7 @@ class DocumentRenderer:
         path = rounded_or_cut_path(rect, style.get("corner", "round"), style.get("radius", 0))
         cls._surface(p, style, rect, path, gradient=False, shadow=False, bevel=True)
         p.save()
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         asset_id = props.get("assetId", "")
         if asset_id in pixel_art.ASSETS:
             # 原版凹槽通常 18×18、16×16 图标几乎填满，只留 1px 内边距；普通风格的槽位仍用宽松留白。
@@ -700,7 +703,7 @@ class DocumentRenderer:
         image = cls.decode_image(props.get("src", ""))
         if image is not None and not image.isNull():
             p.save()
-            p.setClipPath(path)
+            p.setClipPath(path, Qt.ClipOperation.IntersectClip)
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             if props.get("fit", "contain") == "fill":
                 target = rect
@@ -713,7 +716,7 @@ class DocumentRenderer:
         else:
             # 空图片占位：再画一次描边，中间是简洁的图片图标和提示。
             p.save()
-            p.setClipPath(path)
+            p.setClipPath(path, Qt.ClipOperation.IntersectClip)
             color = QColor("#526a80")
             pen = QPen(color, 2.0)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -774,7 +777,7 @@ class DocumentRenderer:
             fraction = 0.0
         if fraction > 0:
             p.save()
-            p.setClipPath(path)
+            p.setClipPath(path, Qt.ClipOperation.IntersectClip)
             fill_rect = QRectF(bar.left(), bar.top(), bar.width() * fraction, bar.height())
             p.fillRect(fill_rect, gradient_brush(style.get("fill", "#70e2bf"), style.get("fill2", ""),
                                                  style.get("gradientAngle", 90), bar))
@@ -813,7 +816,7 @@ class DocumentRenderer:
         bar = QRectF(rect.x(), rect.y() + header_h, rect.width(), max(1.0, rect.height() - header_h))
         path = vector_shape_path(bar, "rect", style.get("corner", "square"), style.get("radius", 0))
         p.save()
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         p.fillPath(path, QBrush(parse_color(style.get("track", "#0c131e"))))
         try:
             fraction = max(0.0, min(1.0, float(props.get("value", 0)) / 100.0))
@@ -847,8 +850,12 @@ class DocumentRenderer:
             p.restore()
 
     @staticmethod
-    def scroll_metrics(props: dict, rect: QRectF) -> dict:
-        """长页内容与右侧滚动条的唯一布局来源；PNG、SVG、画布滚轮都用同一份度量。"""
+    def scroll_metrics(props: dict, rect: QRectF, children: list[dict] | None = None) -> dict:
+        """长页内容与滚动条的唯一布局来源；PNG、SVG、画布滚轮、内嵌模块都用同一份度量。
+
+        v1.6.4：滚动条可放左侧/右侧并支持 X/Y 微调；children 是挂在当前长页下的普通模块，
+        它们的 frame 使用「正文内容坐标」：X 从正文视口左边起、Y 从滚动到顶部时的视口上边起。
+        """
         w, h = max(1.0, rect.width()), max(1.0, rect.height())
         pad = max(0.0, min(float(props.get("contentPadding", 16) or 0), min(w, h) / 2 - 1))
         title, subtitle = str(props.get("title", "") or ""), str(props.get("subtitle", "") or "")
@@ -866,7 +873,9 @@ class DocumentRenderer:
             bar_w = max(2.0, min(bar_w, max(2.0, w - pad * 2 - gap - 12.0)))
         reserve = (bar_w + gap) if show_bar else 0.0
         body_w = max(8.0, w - pad * 2 - reserve)
-        body = QRectF(rect.x() + pad, rect.y() + body_top, body_w, body_h)
+        side = props.get("scrollbarSide", "right") if props.get("scrollbarSide", "right") in ("left", "right") else "right"
+        body_x = (pad + reserve) if side == "left" and show_bar else pad
+        body = QRectF(rect.x() + body_x, rect.y() + body_top, body_w, body_h)
         fs = max(1.0, float(props.get("fontSize", 14) or 14))
         font = make_font(fs, props.get("fontFamily", "sans"), props.get("fontWeight", 500),
                          letter_spacing=float(props.get("letterSpacing", 0) or 0))
@@ -884,13 +893,33 @@ class DocumentRenderer:
             row_h = max(line_h, len(lines) * line_h)
             rows.append({"top": top, "lines": lines, "height": row_h})
             top += row_h + item_gap
-        total_h = max(0.0, top - item_gap) if rows else 0.0
+        text_h = max(0.0, top - item_gap) if rows else 0.0
+        # 内嵌模块可以独立撑长页面；隐藏模块不参与滚动范围。旋转按外接盒下沿计入。
+        child_bottom = 0.0
+        for child in children or []:
+            if not child.get("visible", True):
+                continue
+            f = child["frame"]
+            cw, ch = float(f["width"]), float(f["height"])
+            rad = math.radians(float(child.get("rotation", 0) or 0))
+            half_ext_y = abs(cw / 2.0 * math.sin(rad)) + abs(ch / 2.0 * math.cos(rad))
+            child_bottom = max(child_bottom, float(f["y"]) + ch / 2.0 + half_ext_y)
+        total_h = max(text_h, child_bottom)
         max_scroll = max(0.0, total_h - body_h)
         try:
             offset = max(0.0, min(max_scroll, float(props.get("scrollY", 0) or 0)))
         except (TypeError, ValueError):
             offset = 0.0
-        track = QRectF(rect.x() + w - pad - bar_w, rect.y() + pad, bar_w, max(1.0, h - pad * 2)) if show_bar else QRectF()
+        track = QRectF()
+        if show_bar:
+            offset_x = float(props.get("scrollbarOffsetX", 0) or 0)
+            offset_y = float(props.get("scrollbarOffsetY", 0) or 0)
+            base_x = (pad + offset_x) if side == "left" else (w - pad - bar_w + offset_x)
+            track_x = max(0.0, min(w - bar_w, base_x))
+            # Y 调整的是轨道顶部：向下移动时保留下沿并缩短轨道；向上可延伸到长页顶边内。
+            track_top = max(0.0, min(h - 1.0, pad + offset_y))
+            track_bottom = max(track_top + 1.0, h - pad)
+            track = QRectF(rect.x() + track_x, rect.y() + track_top, bar_w, track_bottom - track_top)
         radius = min(max(0.0, float(props.get("scrollbarRadius", 4) or 0)), bar_w / 2, track.height() / 2) if show_bar else 0.0
         thumb = QRectF()
         if show_bar:
@@ -904,18 +933,19 @@ class DocumentRenderer:
         return {
             "rect": rect, "pad": pad, "title": title, "subtitle": subtitle, "title_h": title_h, "subtitle_h": subtitle_h,
             "header_content_h": header_content_h, "header_gap": header_gap, "body": body, "font": font, "ascent": metrics.ascent(),
-            "line_h": line_h, "rows": rows, "total_h": total_h, "max_scroll": max_scroll, "offset": offset,
-            "show_bar": show_bar, "track": track, "thumb": thumb, "bar_radius": radius,
+            "line_h": line_h, "rows": rows, "text_h": text_h, "child_bottom": child_bottom,
+            "total_h": total_h, "max_scroll": max_scroll, "offset": offset,
+            "show_bar": show_bar, "track": track, "thumb": thumb, "bar_radius": radius, "side": side,
         }
 
     @classmethod
-    def _paint_scroll(cls, p: QPainter, node: dict, rect: QRectF) -> None:
+    def _paint_scroll(cls, p: QPainter, node: dict, rect: QRectF, children: list[dict] | None = None) -> None:
         style, props = node["style"], node["props"]
         path = rounded_or_cut_path(rect, style.get("corner", "round"), style.get("radius", 0))
         cls._surface(p, style, rect, path, gradient=True, shadow=True, bevel=True)
-        m = cls.scroll_metrics(props, rect)
+        m = cls.scroll_metrics(props, rect, children or [])
         p.save()
-        p.setClipPath(path)
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
         bottom_line = m["body"].top() - m["header_gap"]
         if m["title"]:
             p.setFont(make_font(float(props.get("titleSize", 18) or 18), props.get("fontFamily", "sans"), props.get("fontWeight", 700)))
@@ -934,7 +964,7 @@ class DocumentRenderer:
             p.drawLine(QPointF(rect.x() + m["pad"], ly), QPointF(rect.right() - m["pad"], ly))
         body = m["body"]
         p.save()
-        p.setClipRect(body)
+        p.setClipRect(body, Qt.ClipOperation.IntersectClip)
         p.setFont(m["font"])
         p.setPen(parse_color(props.get("textColor", "#dce9ee")))
         for row in m["rows"]:
@@ -945,6 +975,15 @@ class DocumentRenderer:
                 if line:
                     p.drawText(QPointF(body.left(), row_top + m["ascent"] + i * m["line_h"]), line)
         p.restore()
+        # 内嵌模块作为页面的上层内容一起滚动；裁切到正文视口，标题/副标题固定不动。
+        if children:
+            p.save()
+            p.setClipRect(body, Qt.ClipOperation.IntersectClip)
+            p.translate(body.left(), body.top() - m["offset"])
+            for child in children:
+                if child.get("visible", True):
+                    cls.paint_node(p, child)
+            p.restore()
         if m["show_bar"]:
             for part, color_key, color_default in ((m["track"], "scrollbarTrack", "#09121a"),
                                                     (m["thumb"], "scrollbarThumb", "#53c6a9")):
@@ -972,12 +1011,17 @@ class DocumentRenderer:
         if background:
             cls.paint_background(p, doc)
         skip = set(skip or [])
+        children = {}
+        for item in doc["nodes"]:
+            parent_id = item.get("parentId")
+            if isinstance(parent_id, str) and parent_id:
+                children.setdefault(parent_id, []).append(item)
         for node in doc["nodes"]:
-            if node["id"] in skip:
+            if node.get("parentId") or node["id"] in skip:
                 continue
             if only_visible and not node.get("visible", True):
                 continue
-            cls.paint_node(p, node)
+            cls.paint_node(p, node, children.get(node["id"], []))
 
     @classmethod
     def render_to_image(cls, doc: dict, scale: float = 1.0, *, background=True, only_visible=True,
@@ -1015,10 +1059,11 @@ class DocumentRenderer:
             pixmap = QPixmap(int(max_width), int(max_height))
             pixmap.fill(Qt.GlobalColor.transparent)
             return pixmap
-        min_x = min(n["frame"]["x"] for n in nodes)
-        min_y = min(n["frame"]["y"] for n in nodes)
-        max_x = max(n["frame"]["x"] + n["frame"]["width"] for n in nodes)
-        max_y = max(n["frame"]["y"] + n["frame"]["height"] for n in nodes)
+        roots = [n for n in nodes if not n.get("parentId")] or nodes
+        min_x = min(n["frame"]["x"] for n in roots)
+        min_y = min(n["frame"]["y"] for n in roots)
+        max_x = max(n["frame"]["x"] + n["frame"]["width"] for n in roots)
+        max_y = max(n["frame"]["y"] + n["frame"]["height"] for n in roots)
         pad = 12.0
         bw = max(1.0, max_x - min_x + pad * 2)
         bh = max(1.0, max_y - min_y + pad * 2)
@@ -1028,8 +1073,9 @@ class DocumentRenderer:
         shifted = []
         for node in nodes:
             item = copy.deepcopy(node)
-            item["frame"]["x"] = item["frame"]["x"] - min_x + pad
-            item["frame"]["y"] = item["frame"]["y"] - min_y + pad
+            if not item.get("parentId"):
+                item["frame"]["x"] = item["frame"]["x"] - min_x + pad
+                item["frame"]["y"] = item["frame"]["y"] - min_y + pad
             shifted.append(item)
         doc = {"format": C.FORMAT, "version": 1, "meta": {}, "screen": temp, "nodes": shifted}
         return cls.render_to_pixmap(doc, max_width, max_height)
@@ -1040,9 +1086,14 @@ class DocumentRenderer:
         w, h = int(doc["screen"]["width"]), int(doc["screen"]["height"])
         builder = _SvgBuilder(w, h)
         builder.start_background(doc["screen"]["background"], w, h)
+        children = {}
+        for item in doc["nodes"]:
+            parent_id = item.get("parentId")
+            if isinstance(parent_id, str) and parent_id:
+                children.setdefault(parent_id, []).append(item)
         for node in doc["nodes"]:
-            if node.get("visible", True):
-                builder.add_node(node)
+            if not node.get("parentId") and node.get("visible", True):
+                builder.add_node(node, children.get(node["id"], []))
         return builder.finish()
 
 
@@ -1177,7 +1228,7 @@ class _SvgBuilder:
                     self.body.append(f'<path d="{self._shape(inner, style.get("corner", "round"), inner_radius)}" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="1.3"/>')
         return d
 
-    def add_node(self, node: dict) -> None:
+    def add_node(self, node: dict, children: list[dict] | None = None) -> None:
         f = node["frame"]
         style, props = node["style"], node["props"]
         x, y, w, h = float(f["x"]), float(f["y"]), float(f["width"]), float(f["height"])
@@ -1216,7 +1267,7 @@ class _SvgBuilder:
             self._surface(style, local, gradient=True, shadow=True, border=True, shape=props.get("shape", "rect"))
         elif node_type == "scroll":
             self._surface(style, local, gradient=True, shadow=True, border=True)
-            self._svg_scroll(style, props, w, h)
+            self._svg_scroll(style, props, w, h, children or [])
         self.body.append("</g>")
 
     def _svg_panel(self, props, style, w, h):
@@ -1432,9 +1483,10 @@ class _SvgBuilder:
             ty = header_h / 2 + label_size * 0.35 + float(props.get("labelOffsetY", 0) or 0)
             self.body.append(f'<text x="{tx:.2f}" y="{ty:.2f}" text-anchor="middle" font-family="{family},sans-serif" font-size="{label_size:.2f}" font-weight="{int(props.get("fontWeight", 600))}" fill="{self._esc(props.get("labelColor", "#eaf7f3"))}">{self._esc(text)}</text>')
 
-    def _svg_scroll(self, style, props, w, h):
+    def _svg_scroll(self, style, props, w, h, children=None):
         rect = QRectF(0, 0, w, h)
-        m = DocumentRenderer.scroll_metrics(props, rect)
+        children = children or []
+        m = DocumentRenderer.scroll_metrics(props, rect, children)
         family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
         if m["title"]:
             ts = float(props.get("titleSize", 18) or 18)
@@ -1458,6 +1510,13 @@ class _SvgBuilder:
                 if line:
                     self.body.append(f'<text x="{body.left():.2f}" y="{row_top + m["ascent"] + i * m["line_h"]:.2f}">{self._esc(line)}</text>')
         self.body.append("</g>")
+        if children:
+            # 外层负责视口裁切；内层平移到正文内容坐标并随 scrollY 滚动。子模块保留自己的旋转与透明度。
+            self.body.append(f'<g clip-path="url(#{cid})"><g transform="translate({body.x():.2f},{body.y() - m["offset"]:.2f})">')
+            for child in children:
+                if child.get("visible", True):
+                    self.add_node(child)
+            self.body.append("</g></g>")
         if m["show_bar"]:
             for part, color_key, color_default in ((m["track"], "scrollbarTrack", "#09121a"), (m["thumb"], "scrollbarThumb", "#53c6a9")):
                 d = self._shape(part, "round", m["bar_radius"])
