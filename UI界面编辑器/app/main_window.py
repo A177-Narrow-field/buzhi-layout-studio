@@ -400,6 +400,20 @@ class MainWindow(QMainWindow):
             app.installEventFilter(self)
 
     def eventFilter(self, watched, event) -> bool:
+        # 临时硬件诊断：若滚轮在画布范围内却送给别的控件，记下实际接收者；定位后移除。
+        if event.type() == QEvent.Type.Wheel and isinstance(watched, QWidget) and watched is not self.canvas:
+            try:
+                point = self.canvas.mapFromGlobal(event.globalPosition().toPoint())
+                if self.canvas.isVisible() and self.canvas.rect().contains(point):
+                    under = QApplication.widgetAt(event.globalPosition().toPoint())
+                    angle, pixel = event.angleDelta(), event.pixelDelta()
+                    self.storage.log(
+                        "滚轮诊断-路由: " + f"canvasPoint=({point.x()},{point.y()}) watched={type(watched).__name__}/{watched.objectName()} "
+                        + f"under={type(under).__name__ if under else None}/{under.objectName() if under else None} "
+                        + f"angle=({angle.x()},{angle.y()}) pixel=({pixel.x()},{pixel.y()}) inverted={event.inverted()} "
+                        + f"mods={int(event.modifiers().value)} active={self.isActiveWindow()} popup={bool(QApplication.activePopupWidget())}")
+            except Exception:
+                pass
         if (event.type() == QEvent.Type.KeyPress and isinstance(watched, QWidget)
                 and watched.window() is self and self.isActiveWindow()
                 and QApplication.activeModalWidget() is None):

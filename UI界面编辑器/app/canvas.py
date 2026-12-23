@@ -1032,12 +1032,18 @@ class CanvasView(QWidget):
         return None
 
     def wheelEvent(self, event) -> None:
-        angle_delta, pixel_delta = event.angleDelta().y(), event.pixelDelta().y()
+        raw_angle, raw_pixel = event.angleDelta(), event.pixelDelta()
+        self._log_wheel_event(event, raw_angle, raw_pixel)
+        angle_delta, pixel_delta = raw_angle.y(), raw_pixel.y()
+        angle_x, pixel_x = raw_angle.x(), raw_pixel.x()
         # v1.6.6：Windows 开启“滚轮反转/自然滚动”后 Qt 会把 inverted 置真并送出反号 delta。
         # 不归一化就会出现滚轮向上却继续向下滑、看起来「滑不上去」。统一成正值=向上滚。
         if event.inverted():
             angle_delta, pixel_delta = -angle_delta, -pixel_delta
-        delta = angle_delta or pixel_delta * 8
+            angle_x, pixel_x = -angle_x, -pixel_x
+        # v1.8.5：有些鼠标驱动只把纵向滚轮报在 X 分量上；Y 完全为零时也接受横向分量，
+        # 免得滚轮事件明明送到了却因为 delta==0 看起来完全没反应。正常纵向值仍优先。
+        delta = angle_delta or pixel_delta * 8 or angle_x or pixel_x * 8
         # v1.6.4：Ctrl+滚轮永远缩放（即使指针在长页或内嵌模块上）。
         # 普通滚轮只滚指针下、正在编辑的长页：直接选中它，或只选中了它的内嵌子模块都算。
         # 未选中、选了无关模块或只选了别的长页的子模块时仍落回画布缩放，避免误滚。
@@ -1057,6 +1063,27 @@ class CanvasView(QWidget):
         if delta:
             self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
         event.accept()
+
+    def _log_wheel_event(self, event, raw_angle, raw_pixel) -> None:
+        """临时硬件诊断：只写滚动诊断日志，不改文档。定位后移除。"""
+        try:
+            pos = event.position()
+            target = self._wheel_scroll_target(pos)
+            node = self.store.node(target["id"]) if target else None
+            device = event.device()
+            devname = str(getattr(device, "name", lambda: "")()) if device else ""
+            active = self.store.selected_nodes()[0] if self.store.selected_nodes() else {}
+            storage = getattr(self.window(), "storage", None)
+            if storage is None:
+                return
+            storage.log(
+                "滚轮诊断: " + f"angle=({raw_angle.x()},{raw_angle.y()}) pixel=({raw_pixel.x()},{raw_pixel.y()}) "
+                + f"inverted={event.inverted()} mods={int(event.modifiers().value)} buttons={int(event.buttons().value)} "
+                + f"phase={event.phase()} pos=({pos.x():.2f},{pos.y():.2f}) "
+                + f"target={target['id'] if target else None} selected={active.get('id')} zoom={self.zoom:.3f} "
+                + f"scrollY={node['props'].get('scrollY') if node else None} device={devname!r}")
+        except Exception:
+            pass
 
     def zoom_by_at(self, factor: float, anchor: QPointF) -> None:
         self.set_zoom(self.zoom * factor, anchor)
