@@ -64,7 +64,7 @@ class GuiV171Tests(unittest.TestCase):
         QApplication.sendEvent(canvas, event)
         self.pump(4)
 
-    def test_wheel_scrolls_only_hovered_selected_long_page_not_other_or_child_selection(self):
+    def test_wheel_scrolls_only_hovered_selected_long_page_or_parent_of_selected_child(self):
         a, b = MOD.build_item("base_scroll")[0], MOD.build_item("base_scroll")[0]
         a["frame"].update({"x": 180, "y": 170})
         b["frame"].update({"x": 700, "y": 170})
@@ -99,20 +99,22 @@ class GuiV171Tests(unittest.TestCase):
         self.assertEqual(self.win.store.node(a["id"])["props"]["scrollY"], 0)
         self.assertEqual(canvas.zoom, z2)
         self.win.store.finish_edit()
-        # 4) 只选 A 的内嵌子模块：父长页未选中，不滚 A，仍缩放。
+        # 4) 选中的是 A 的内嵌子模块：仍算在 A 里操作，悬停 A 可直接滚父页，不必先点回长页。
         self.win.store.set_selection([child["id"]])
         self.pump(3)
         z3 = canvas.zoom
         self.wheel_doc(a_mid, -120)
-        self.assertEqual(self.win.store.node(a["id"])["props"]["scrollY"], 0)
-        self.assertLess(canvas.zoom, z3)
-        # 5) 选中 A 本身：悬停内嵌按钮或页内任意处均可滚 A，不缩放，不改已选以外的 B。
+        a_after_child = self.win.store.node(a["id"])["props"]["scrollY"]
+        self.assertGreater(a_after_child, 0)
+        self.assertEqual(self.win.store.node(b["id"])["props"]["scrollY"], b_scroll)
+        self.assertEqual(canvas.zoom, z3)
+        # 5) 选中 A 本身：悬停内嵌按钮或页内任意处均可继续滚 A，不缩放，不改已选以外的 B。
         self.win.store.set_selection([a["id"]])
         self.pump(3)
         b_before = self.win.store.node(b["id"])["props"]["scrollY"]
         z4 = canvas.zoom
         self.wheel_doc(a_mid, -120)
-        self.assertGreater(self.win.store.node(a["id"])["props"]["scrollY"], 0)
+        self.assertGreater(self.win.store.node(a["id"])["props"]["scrollY"], a_after_child)
         self.assertEqual(self.win.store.node(b["id"])["props"]["scrollY"], b_before)
         self.assertEqual(canvas.zoom, z4)
 

@@ -884,6 +884,19 @@ class CanvasView(QWidget):
             self.update()
         return changed
 
+    def _wheel_scroll_target(self, pos: QPointF):
+        """返回当前操作的已选长页：选中的是它的内嵌子模块时，仍算在这张长页里操作。"""
+        target = self._scroll_node_at_widget(pos)
+        if target is None:
+            return None
+        if target["id"] in self.store.selection:
+            return target
+        for node_id in self.store.selection:
+            selected = self.store.node(node_id)
+            if selected is not None and selected.get("parentId") == target["id"]:
+                return target
+        return None
+
     def wheelEvent(self, event) -> None:
         angle_delta, pixel_delta = event.angleDelta().y(), event.pixelDelta().y()
         # v1.6.6：Windows 开启“滚轮反转/自然滚动”后 Qt 会把 inverted 置真并送出反号 delta。
@@ -892,15 +905,15 @@ class CanvasView(QWidget):
             angle_delta, pixel_delta = -angle_delta, -pixel_delta
         delta = angle_delta or pixel_delta * 8
         # v1.6.4：Ctrl+滚轮永远缩放（即使指针在长页或内嵌模块上）。
-        # v1.7.1：普通滚轮只有指针所在的「已选中长页」才消费为滚动；未选中/只选了别的模块时不滚长页，
-        # 落回画布缩放，避免鼠标扫过页面就误滚。选中长页时悬停其内嵌子模块仍滚该页。
+        # 普通滚轮只滚指针下、正在编辑的长页：直接选中它，或只选中了它的内嵌子模块都算。
+        # 未选中、选了无关模块或只选了别的长页的子模块时仍落回画布缩放，避免误滚。
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if delta:
                 self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
             event.accept()
             return
-        target = self._scroll_node_at_widget(event.position())
-        if target is not None and target["id"] in self.store.selection:
+        target = self._wheel_scroll_target(event.position())
+        if target is not None:
             if delta:
                 props = target["props"]
                 step = max(24.0, float(props.get("fontSize", 14) or 14) * float(props.get("lineHeight", 1.5) or 1.5) * 2.0)
