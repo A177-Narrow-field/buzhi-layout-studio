@@ -592,7 +592,7 @@ class Inspector(QWidget):
         return control
 
     def _range_field(self, label_text: str, scope: str, path: str, minimum: int = 0, maximum: int = 100,
-                     suffix: str = "%") -> QWidget:
+                     suffix: str = "%", default: int | None = None) -> QWidget:
         wrapper = QWidget(self.content)
         layout = QVBoxLayout(wrapper)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -612,7 +612,9 @@ class Inspector(QWidget):
         slider.setRange(minimum, maximum)
         value = self._get_value(scope, path)
         try:
-            slider.setValue(int(round(float(value if value is not None else minimum))))
+            # 缺省不写入模型的可选属性（如长页独立透明度）用右侧默认值显示，而不是误显示成 0%。
+            fallback = minimum if default is None else default
+            slider.setValue(int(round(float(value if value is not None else fallback))))
         except (TypeError, ValueError):
             slider.setValue(minimum)
         slider.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -1122,6 +1124,8 @@ class Inspector(QWidget):
         else:
             self._hint("正文每行一条、过长自动换行，标题固定在顶部。选中一个长页后，点击左侧普通模块或把卡片拖进正文，就会嵌入该页面一起滚动；在画布上点选内嵌模块可直接拖动、缩放、旋转并单独改属性。滚轮：长页上滚动，Ctrl+滚轮始终缩放画布。")
         self._add(make_field("长页正文（每行一条）", self._textarea("node", "props.content", 118, "在这里输入长页内容，每行一条…"), self.content))
+        self._add(self._range_field("内容透明度（标题、正文与内嵌模块）", "node", "props.contentOpacity", default=100))
+        self._add(self._range_field("背景透明度（底色、渐变、边框与投影）", "node", "props.backgroundOpacity", default=100))
         if compact:
             self._add(self._row([
                 make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
@@ -1634,7 +1638,8 @@ class Inspector(QWidget):
                                                  label="修改凸起边线风格"), self.content))
         if cfg.get("shadow"):
             self._add(self._toggle_row("柔和投影", "node", "style.shadow"))
-        self._add(self._range_field("不透明度", "node", "style.opacity", 0, 100, "%"))
+        overall_opacity_label = "整体不透明度（再叠加到内容和背景）" if node_type == "scroll" else "不透明度"
+        self._add(self._range_field(overall_opacity_label, "node", "style.opacity", 0, 100, "%"))
 
     # ------------------------------------------------------------------ 多选
     def _build_multi(self, nodes: list[dict]) -> None:

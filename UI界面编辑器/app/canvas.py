@@ -204,6 +204,32 @@ class CanvasView(QWidget):
             return None
         return QPointF(px - m["body"].left(), py - m["body"].top() + m["offset"])
 
+    def _hold_embedded_scroll(self, doc: dict, parent_id: str) -> None:
+        """嵌入模块几何编辑让内容变短时，暂存当前滚动位置以内的底部范围。"""
+        parent = M.get_node(doc, parent_id)
+        if parent is None or parent.get("type") != "scroll":
+            return
+        props = parent["props"]
+        try:
+            raw = max(0.0, float(props.get("scrollY", 0) or 0))
+        except (TypeError, ValueError):
+            return
+        if raw <= 0:
+            return
+        probe = dict(props)
+        probe.pop("scrollHold", None)
+        f = parent["frame"]
+        metrics = DocumentRenderer.scroll_metrics(probe, QRectF(0, 0, f["width"], f["height"]),
+                                                   M.scroll_children(doc, parent_id))
+        if raw > metrics["auto_max_scroll"] + 0.01:
+            props["scrollHold"] = round(max(raw, float(props.get("scrollHold", 0) or 0)), 2)
+
+    def _scroll_widget_repaint_rect(self, parent: dict):
+        """滚动只改一张长页正文，重绘该页区域即可，避免复杂工程每次滚轮都全画布重画。"""
+        f = parent["frame"]
+        rect = self._scroll_widget_transform(parent).mapRect(QRectF(0, 0, f["width"], f["height"]))
+        return rect.adjusted(-3, -3, 3, 3).toAlignedRect().intersected(self.rect())
+
     def _scroll_widget_transform(self, parent: dict) -> QTransform:
         """父长页未旋转的局部坐标 (0..w, 0..h) → 控件像素坐标。"""
         f = parent["frame"]
@@ -877,11 +903,18 @@ class CanvasView(QWidget):
         def apply(doc):
             target = M.get_node(doc, node_id)
             if target is not None:
-                target["props"]["scrollY"] = wanted
+                target_props = target["props"]
+                target_props["scrollY"] = wanted
+                # 已经滚回真实内容范围：几何编辑暂存的底部范围到此自动收回。
+                if "scrollHold" in target_props and wanted <= bounds["auto_max_scroll"] + 0.005:
+                    target_props.pop("scrollHold", None)
 
         changed = self.store.live_edit(apply, key=f"scroll:{node_id}", label="滚动长页内容", reason="property")
         if changed:
-            self.update()
+            updated = self.store.node(node_id) or node
+            region = self._scroll_widget_repaint_rect(updated)
+            if not region.isEmpty():
+                self.update(region)
         return changed
 
     def _wheel_scroll_target(self, pos: QPointF):
@@ -1079,6 +1112,7 @@ class CanvasView(QWidget):
             guides = []
 
         def apply(doc):
+            affected_pages = set()
             for node_id, initial in frames.items():
                 node = M.get_node(doc, node_id)
                 if node is None:
@@ -1092,7 +1126,10 @@ class CanvasView(QWidget):
                     x_min, x_max = M.embedded_x_bounds(node_parent, node["frame"]["width"], node["frame"]["height"], node.get("rotation", 0))
                     x = max(x_min, min(x_max, x))
                     y = max(M.embedded_y_minimum(node), y)
+                    affected_pages.add(node_parent["id"])
                 node["frame"]["x"], node["frame"]["y"] = x, y
+            for parent_id in affected_pages:
+                self._hold_embedded_scroll(doc, parent_id)
 
         changed = self.store.live_edit(apply, reason="geometry")
         if changed:
@@ -1156,6 +1193,8 @@ class CanvasView(QWidget):
                     target["frame"]["x"], target["frame"]["y"] = x, y
                     target["frame"]["width"] = M.clean_number(nw, MIN_SIZE, 20000)
                     target["frame"]["height"] = M.clean_number(nh, MIN_SIZE, 20000)
+                    if parent is not None:
+                        self._hold_embedded_scroll(doc, parent["id"])
 
             if self.store.live_edit(apply_rotated, reason="geometry"):
                 drag["changed"] = True
@@ -1252,6 +1291,8 @@ class CanvasView(QWidget):
                     if grid_now is not None:
                         grid_now["cols"], grid_now["rows"] = grid_fit["cols"], grid_fit["rows"]
                         target["props"]["slotGrid"] = grid_now
+                if parent is not None:
+                    self._hold_embedded_scroll(doc, parent["id"])
 
         changed = self.store.live_edit(apply, reason="geometry")
         if changed:
@@ -1280,6 +1321,7 @@ class CanvasView(QWidget):
                 parent = self._parent_of(target)
                 if parent is not None:
                     M.clamp_embedded_frame(target, parent)
+                    self._hold_embedded_scroll(doc, parent["id"])
 
         changed = self.store.live_edit(apply, reason="geometry")
         if changed:

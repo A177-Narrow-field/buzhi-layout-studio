@@ -50,6 +50,17 @@ def parse_color(value, fallback="#000000", opacity: float | None = None) -> QCol
     return color
 
 
+def _scroll_opacity(props: dict, key: str) -> float:
+    """长页独立透明度的安全读取：旧稿缺省 100%，坏值/越界不会让绘制失败。"""
+    try:
+        value = float(props.get(key, 100) if props.get(key, 100) is not None else 100)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(value):
+        return 1.0
+    return max(0.0, min(100.0, value)) / 100.0
+
+
 @lru_cache(maxsize=8)
 def _available_families() -> frozenset:
     return frozenset(QFontDatabase.families())
@@ -951,12 +962,24 @@ class DocumentRenderer:
             rad = math.radians(float(child.get("rotation", 0) or 0))
             half_ext_y = abs(cw / 2.0 * math.sin(rad)) + abs(ch / 2.0 * math.cos(rad))
             child_bottom = max(child_bottom, float(f["y"]) + ch / 2.0 + half_ext_y)
-        total_h = max(text_h, child_bottom)
-        max_scroll = max(0.0, total_h - body_h)
-        try:
-            offset = max(0.0, min(max_scroll, float(props.get("scrollY", 0) or 0)))
-        except (TypeError, ValueError):
-            offset = 0.0
+        content_h = max(text_h, child_bottom)
+        auto_max = max(0.0, content_h - body_h)
+
+        def _scroll_number(key):
+            try:
+                value = max(0.0, float(props.get(key, 0) or 0))
+            except (TypeError, ValueError):
+                return 0.0
+            return value if math.isfinite(value) else 0.0
+
+        stored_offset = _scroll_number("scrollY")
+        # 拖动底部的内嵌模块向上/缩短时，自动内容高度会瞬间缩小。只动画布拖拽时由
+        # CanvasView 记下 scrollHold（原滚动位置），在滚回真实内容底部之前保留这块
+        # 底部空间，模块才能跟住指针且松手不弹回。普通隐藏/删除内容仍立即收缩范围。
+        hold = _scroll_number("scrollHold")
+        max_scroll = max(auto_max, hold) if stored_offset > auto_max else auto_max
+        offset = max(0.0, min(max_scroll, stored_offset))
+        total_h = max_scroll + body_h if max_scroll > auto_max else content_h
         radius = min(max(0.0, float(props.get("scrollbarRadius", 4) or 0)), bar_w / 2, track.height() / 2) if show_bar else 0.0
         thumb = QRectF()
         if show_bar:
@@ -971,7 +994,7 @@ class DocumentRenderer:
             "rect": rect, "pad": pad, "title": title, "subtitle": subtitle, "title_h": title_h, "subtitle_h": subtitle_h,
             "header_content_h": header_content_h, "header_gap": header_gap, "body": body, "font": font, "ascent": metrics.ascent(),
             "line_h": line_h, "rows": rows, "text_h": text_h, "child_bottom": child_bottom,
-            "total_h": total_h, "max_scroll": max_scroll, "offset": offset,
+            "total_h": total_h, "max_scroll": max_scroll, "auto_max_scroll": auto_max, "offset": offset,
             "show_bar": show_bar, "track": track, "thumb": thumb, "bar_radius": radius, "side": side,
         }
 
@@ -979,10 +1002,20 @@ class DocumentRenderer:
     def _paint_scroll(cls, p: QPainter, node: dict, rect: QRectF, children: list[dict] | None = None) -> None:
         style, props = node["style"], node["props"]
         path = rounded_or_cut_path(rect, style.get("corner", "round"), style.get("radius", 0))
+        # 背景（底色/渐变/边框/投影）与内容的透明度分开乘；style.opacity 仍是最外层的整体透明度。
+        base_opacity = p.opacity()
+        background_opacity = _scroll_opacity(props, "backgroundOpacity")
+        if background_opacity < 0.999:
+            p.setOpacity(base_opacity * background_opacity)
         cls._surface(p, style, rect, path, gradient=True, shadow=True, bevel=True)
+        p.setOpacity(base_opacity)
         m = cls.scroll_metrics(props, rect, children or [])
         p.save()
         p.setClipPath(path, Qt.ClipOperation.IntersectClip)
+        # 标题、副标题、分隔线、正文与内嵌模块属于内容；滚动条保持清楚可辨，不跟着正文变淡。
+        content_opacity = _scroll_opacity(props, "contentOpacity")
+        if content_opacity < 0.999:
+            p.setOpacity(base_opacity * content_opacity)
         bottom_line = m["body"].top() - m["header_gap"]
         body = m["body"]
         column_left, column_width = body.left(), body.width()
@@ -1022,6 +1055,7 @@ class DocumentRenderer:
                 if child.get("visible", True):
                     cls.paint_node(p, child)
             p.restore()
+        p.setOpacity(base_opacity)
         if m["show_bar"]:
             track_path = rounded_or_cut_path(m["track"], "round", m["bar_radius"])
             p.fillPath(track_path, QBrush(parse_color(props.get("scrollbarTrack", "#09121a"))))
@@ -1337,7 +1371,12 @@ class _SvgBuilder:
         elif node_type == "shape":
             self._surface(style, local, gradient=True, shadow=True, border=True, shape=props.get("shape", "rect"))
         elif node_type == "scroll":
+            background_opacity = _scroll_opacity(props, "backgroundOpacity")
+            if background_opacity < 0.999:
+                self.body.append(f'<g opacity="{background_opacity:.3f}">')
             self._surface(style, local, gradient=True, shadow=True, border=True)
+            if background_opacity < 0.999:
+                self.body.append("</g>")
             self._svg_scroll(style, props, w, h, children or [])
         self.body.append("</g>")
 
@@ -1570,6 +1609,9 @@ class _SvgBuilder:
         family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
         body = m["body"]
         column_left, column_width = body.left(), body.width()
+        content_opacity = _scroll_opacity(props, "contentOpacity")
+        if content_opacity < 0.999:
+            self.body.append(f'<g opacity="{content_opacity:.3f}">')
         if m["title"] or m["subtitle"]:
             header_id = self._uid("scrollheaderclip")
             self.defs.append(f'<clipPath id="{header_id}"><rect x="{column_left:.2f}" y="0" width="{column_width:.2f}" height="{body.top():.2f}"/></clipPath>')
@@ -1603,6 +1645,8 @@ class _SvgBuilder:
                 if child.get("visible", True):
                     self.add_node(child)
             self.body.append("</g></g>")
+        if content_opacity < 0.999:
+            self.body.append("</g>")
         if m["show_bar"]:
             track_d = self._shape(m["track"], "round", m["bar_radius"])
             self.body.append(f'<path d="{track_d}" fill="{self._esc(props.get("scrollbarTrack", "#09121a"))}"/>')

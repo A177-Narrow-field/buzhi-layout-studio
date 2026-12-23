@@ -44,6 +44,7 @@ PROP_NUMBER_LIMITS = {
     "scrollbarRadius": (0, 80, False), "scrollbarThumbHeight": (0, 10000000, False),
     "scrollbarMinThumb": (4, 4000, False), "scrollbarBorderWidth": (0, 24, False),
     "scrollbarOffsetX": (-20000, 20000, False), "scrollbarOffsetY": (-20000, 20000, False),
+    "contentOpacity": (0, 100, False), "backgroundOpacity": (0, 100, False),
 }
 
 # v1.6.3：模块内嵌文字的坐标微调属于可选字段；旧工程未设置时不凭空写入，保持原序列化完全不变。
@@ -197,6 +198,15 @@ def _normalise_props(node_type: str, raw_props) -> dict:
         if key in raw_props:
             lo, hi, integer = PROP_NUMBER_LIMITS[key]
             out[key] = clean_number(raw_props.get(key), lo, hi, integer, 0)
+    # 长页的背景与内容可分别调透明度。缺省 100%，旧工程不凭空多字段；PNG / SVG 共用这两个值。
+    if node_type == "scroll":
+        for key in ("contentOpacity", "backgroundOpacity"):
+            if key in raw_props:
+                lo, hi, integer = PROP_NUMBER_LIMITS[key]
+                out[key] = clean_number(raw_props.get(key), lo, hi, integer, 100)
+        # 内部滚动锚定：只在底部内嵌模块被拖小时保留原滚动范围，滚回真实内容后自动清除。
+        if "scrollHold" in raw_props:
+            out["scrollHold"] = clean_number(raw_props.get("scrollHold"), 0, 10000000, False, 0)
     # v1.4.0：可选物品格阵配置。只有原始对象带 slotGrid 才保留；普通物品格不会凭空多字段。
     if node_type == "slot" and isinstance(raw_props.get("slotGrid"), dict):
         grid = C.normalise_slot_grid(raw_props.get("slotGrid"))
@@ -1017,8 +1027,13 @@ def _describe_content(node: dict) -> str:
         return f'形状：{shape}，矢量色块。'
     if node_type == "scroll":
         lines = str(p.get("content", "") or "").splitlines()
+        opacity = ""
+        if p.get("contentOpacity", 100) != 100:
+            opacity += f'；内容透明度 {p.get("contentOpacity", 100)}%'
+        if p.get("backgroundOpacity", 100) != 100:
+            opacity += f'；背景透明度 {p.get("backgroundOpacity", 100)}%（ PNG/SVG 同样生效）'
         return (f'可滚轮浏览的长页：标题："{p.get("title", "")}"；副标题："{p.get("subtitle", "")}"；'
-                f'正文 {len(lines)} 个段落，每行一条并自动换行；当前纵向滚动 {p.get("scrollY", 0)} px；'
+                f'正文 {len(lines)} 个段落，每行一条并自动换行；当前纵向滚动 {p.get("scrollY", 0)} px{opacity}；'
                 f'右侧滚动条{"显示" if p.get("showScrollbar") else "隐藏"}，宽 {p.get("scrollbarWidth", 8)} px，'
                 f'滑块高度{"自动按内容比例" if not float(p.get("scrollbarThumbHeight", 0) or 0) else str(p.get("scrollbarThumbHeight")) + " px" }。')
     return ""

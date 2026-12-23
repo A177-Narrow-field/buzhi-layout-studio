@@ -207,7 +207,7 @@ class GuiV166Tests(unittest.TestCase):
                 self.load_nodes([node], [node["id"]], mode="simple")
                 inspector = self.win.inspector
                 props_paths = {b["path"] for b in inspector.bindings if b["scope"] == "node" and b["path"].startswith("props.")}
-                self.assertEqual(props_paths, {"props.title", "props.subtitle", "props.content", "props.scrollbarSide", "props.scrollbarWidth"})
+                self.assertEqual(props_paths, {"props.title", "props.subtitle", "props.content", "props.contentOpacity", "props.backgroundOpacity", "props.scrollbarSide", "props.scrollbarWidth"})
                 self.assertFalse(any(b.text() == "回到长页顶部" for b in inspector.content.findChildren(QPushButton)))
                 labels = [lab.text() for lab in inspector.content.findChildren(QLabel) if lab.objectName() == "fieldLabel"]
                 self.assertIn("滚动条放在", labels)
