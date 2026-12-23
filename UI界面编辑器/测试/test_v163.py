@@ -111,25 +111,25 @@ class GuiV163Tests(unittest.TestCase):
         self.assertTrue(values)
         return values
 
-    def test_rotation_cursor_large_head_is_flipped_to_top_left_and_shorter_arc_remains_right(self):
+    def test_rotation_cursor_is_compact_32px_with_head_top_left_and_short_arc_right(self):
         cursor = self.win.canvas._rotation_cursor()
         pixmap = cursor.pixmap()
-        self.assertEqual(pixmap.size(), QSize(40, 40))
-        self.assertEqual((cursor.hotSpot().x(), cursor.hotSpot().y()), (20, 20))
+        self.assertEqual(pixmap.size(), QSize(32, 32))
+        self.assertEqual((cursor.hotSpot().x(), cursor.hotSpot().y()), (16, 16))
         image = pixmap.toImage()
         light = [(x, y) for y in range(image.height()) for x in range(image.width())
                  if image.pixelColor(x, y).alpha() > 100 and min(image.pixelColor(x, y).red(), image.pixelColor(x, y).green(), image.pixelColor(x, y).blue()) > 185]
-        self.assertGreater(len(light), 110)
-        # 三角头的实色内芯仍有 60+ 像素、宽高至少 10px；v1.7.0 上下翻转后位于左上并指向左。
-        triangle = [(x, y) for x, y in light if x <= 16]
-        self.assertGreaterEqual(len(triangle), 46)
-        self.assertGreaterEqual(max(x for x, _ in triangle) - min(x for x, _ in triangle) + 1, 10)
-        self.assertGreaterEqual(max(y for _, y in triangle) - min(y for _, y in triangle) + 1, 10)
-        self.assertTrue(all(y <= 16 for x, y in triangle))
-        # 短弧只绕右侧，不延伸到左半边；三角头留在左上，不回到旧版左下位置。
-        self.assertEqual([1 for x, y in light if x <= 16 and y >= 18], [])
-        self.assertGreaterEqual(min(x for x, y in light if x >= 22), 22)
-        self.assertEqual(max(x for x, y in light if x >= 22), 32)
+        self.assertGreaterEqual(len(light), 80)
+        # 缩到32px后实色内芯仍有40+像素、宽高至少8px；仍在左上并指向左。
+        triangle = [(x, y) for x, y in light if x <= 13]
+        self.assertGreaterEqual(len(triangle), 40)
+        self.assertGreaterEqual(max(x for x, _ in triangle) - min(x for x, _ in triangle) + 1, 8)
+        self.assertGreaterEqual(max(y for _, y in triangle) - min(y for _, y in triangle) + 1, 8)
+        self.assertTrue(all(y <= 13 for x, y in triangle))
+        # 短弧只绕右侧，三角头留在左上，不回到旧版左下位置。
+        self.assertEqual([1 for x, y in light if x <= 13 and y >= 19], [])
+        self.assertGreaterEqual(min(x for x, y in light if x >= 14), 14)
+        self.assertEqual(max(x for x, y in light if x >= 14), 25)
 
     def test_rotation_label_in_compact_inspector_is_complete_and_high_contrast(self):
         node = MOD.build_item("base_slider")[0]
@@ -381,22 +381,30 @@ class GuiV163Tests(unittest.TestCase):
         QApplication.sendEvent(canvas, event)
         self.pump(3)
 
-    def test_wheel_over_long_page_scrolls_without_zoom_then_coalesces_history_and_outside_still_zooms(self):
+    def test_wheel_scrolls_only_selected_long_page_while_unselected_or_outside_still_zooms(self):
         node = MOD.build_item("base_scroll")[0]
         node["frame"].update({"x": 300, "y": 180})
-        self.load_nodes([node])
+        self.load_nodes([node])  # 未选中任何模块：鼠标扫过长页不能误滚。
         canvas = self.win.canvas
         start_zoom = canvas.zoom
         history = len(self.win.store.past)
         self.wheel((360, 230), -120)
+        self.assertEqual(self.win.store.node(node["id"])["props"]["scrollY"], 0)
+        self.assertLess(canvas.zoom, start_zoom)  # 负 delta 落回普通画布缩放（缩小），而不是滚动。
+        self.assertEqual(len(self.win.store.past), history)
+        # 选中长页后：滚轮滚动自身且不缩放；同一段连续滚轮合并为一步撤销。
+        self.win.store.set_selection([node["id"]])
+        self.pump(3)
+        zoom_selected = canvas.zoom
+        self.wheel((360, 230), -120)
         first = self.win.store.node(node["id"])["props"]["scrollY"]
         self.assertGreater(first, 0)
-        self.assertEqual(canvas.zoom, start_zoom)
+        self.assertEqual(canvas.zoom, zoom_selected)
         self.assertEqual(len(self.win.store.past), history)
         self.wheel((360, 230), -120)
         second = self.win.store.node(node["id"])["props"]["scrollY"]
         self.assertGreater(second, first)
-        self.assertEqual(canvas.zoom, start_zoom)
+        self.assertEqual(canvas.zoom, zoom_selected)
         self.win.store.finish_edit()
         self.assertEqual(len(self.win.store.past), history + 1)
         self.assertEqual(self.win.store.past[-1]["label"], "滚动长页内容")
@@ -409,10 +417,10 @@ class GuiV163Tests(unittest.TestCase):
         self.win.store.finish_edit()
         self.assertLess(self.win.store.node(node["id"])["props"]["scrollY"], before_up)
         self.assertGreater(self.win.store.node(node["id"])["props"]["scrollY"], 0)
-        self.assertEqual(canvas.zoom, start_zoom)
+        self.assertEqual(canvas.zoom, zoom_selected)
         y_before = self.win.store.node(node["id"])["props"]["scrollY"]
         self.wheel((1500, 900), 120)
-        self.assertGreater(canvas.zoom, start_zoom)
+        self.assertGreater(canvas.zoom, zoom_selected)
         self.assertEqual(self.win.store.node(node["id"])["props"]["scrollY"], y_before)
 
     def test_scroll_library_insert_keeps_long_content_and_inspector_adjusts_width_height_text_and_top(self):

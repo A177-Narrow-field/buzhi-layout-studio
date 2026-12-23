@@ -476,13 +476,21 @@ class GuiV164Tests(unittest.TestCase):
         self.assertEqual(len(self.win.store.past), history_before + 1)
         self.assertIn("移动", self.win.store.past[-1]["label"])
 
-    def test_wheel_plain_scrolls_over_child_while_ctrl_wheel_always_zooms_without_scrolling(self):
+    def test_wheel_scrolls_selected_page_over_child_but_unselected_or_ctrl_only_zooms(self):
         scroll, child, other = self.make_scroll_with_children(scroll_y=25)
         self.load_nodes([scroll, child, other])
         canvas = self.win.canvas
-        # 用子按钮中心：滚轮仍应滚动父长页，并合并为一步可撤销的滚动。
+        # 用子按钮中心：未选中长页时滚轮不能误滚，只按原画布缩放习惯操作。
         point = canvas._child_widget_transform(child).map(QPointF(child["frame"]["width"] / 2, child["frame"]["height"] / 2))
         doc_point = canvas.widget_to_doc(point)
+        unselected_zoom = canvas.zoom
+        self.wheel((doc_point.x(), doc_point.y()), -120)
+        self.assertEqual(self.win.store.node(scroll["id"])["props"]["scrollY"], 25)
+        self.assertLess(canvas.zoom, unselected_zoom)  # 负 delta 未滚动时长页，只走普通画布缩小。
+        self.assertEqual(len(self.win.store.past), 0)
+        # 只有选中长页本身后，悬停其内嵌子模块才滚父长页，并合并为一步撤销。
+        self.win.store.set_selection([scroll["id"]])
+        self.pump(3)
         start_zoom = canvas.zoom
         self.wheel((doc_point.x(), doc_point.y()), -120)
         after_scroll = self.win.store.node(scroll["id"])["props"]["scrollY"]

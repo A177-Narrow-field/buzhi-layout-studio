@@ -409,7 +409,7 @@ class GuiV162Tests(unittest.TestCase):
                 self.assertIn('fill="#000000" fill-opacity="0.400"', svg)
                 self.assertNotIn('fill="#555555"', svg)
 
-    def test_rotation_trigger_is_a_narrow_diagonal_extension_not_the_whole_corner_area(self):
+    def test_rotation_trigger_is_a_56by20_rectangular_bar_extending_diagonally_from_each_corner(self):
         node = self.load_one("base_button")
         canvas = self.win.canvas
         for angle in (0, 28):
@@ -427,16 +427,18 @@ class GuiV162Tests(unittest.TestCase):
                     reach = math.hypot(ox, oy)
                     ox, oy = ox / reach, oy / reach
                     tx, ty = -oy, ox
-                    # v1.7.0：旋转热区整体外移，近角 4–7px 保持缩放，8–30px 为旋转，超过 30px 不触发。
-                    for gap in (10.0, 18.0, 26.0):
-                        for across in (-3.8, 0.0, 3.8):
-                            point = QPointF(corner.x() + ox * gap + tx * across, corner.y() + oy * gap + ty * across)
-                            self.assertEqual(canvas._rotate_handle_at(point), direction)
-                    self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 10 + tx * 4.6,
-                                                                       corner.y() + oy * 10 + ty * 4.6)))
-                    self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 31, corner.y() + oy * 31)))
-                    for gap in (2.0, 5.0, 7.0):
-                        self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * gap, corner.y() + oy * gap)))
+                    point_at = lambda gap, across=0.0: QPointF(corner.x() + ox * gap + tx * across,
+                                                               corner.y() + oy * gap + ty * across)
+                    # v1.7.1：从角点沿对角线向外伸出 56px 长、20px 宽（±10px）的长方形；不再是一条细线。
+                    for gap in (12.0, 24.0, 40.0, 52.0):
+                        for across in (-8.0, -4.0, 0.0, 4.0, 8.0):
+                            self.assertEqual(canvas._rotate_handle_at(point_at(gap, across)), direction)
+                    # 横向刚出长方形（11>10）或长边超过56px均不可旋转；近角中心留给缩放。
+                    for across in (-11.0, 11.0):
+                        self.assertIsNone(canvas._rotate_handle_at(point_at(28.0, across)))
+                    self.assertIsNone(canvas._rotate_handle_at(point_at(58.0)))
+                    for gap in (2.0, 5.0, 6.0):
+                        self.assertIsNone(canvas._rotate_handle_at(point_at(gap)))
                     for sign in (-1, 1):
                         inward_x = (-ox + sign * tx) / (2 ** 0.5)
                         inward_y = (-oy + sign * ty) / (2 ** 0.5)

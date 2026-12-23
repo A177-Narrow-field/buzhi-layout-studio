@@ -288,7 +288,7 @@ class GuiV166Tests(unittest.TestCase):
                 node = MOD.build_item(kind)[0]
                 node["frame"].update({"x": 300, "y": 160})
                 node["props"]["scrollY"] = 200
-                self.load_nodes([node], mode="simple")
+                self.load_nodes([node], select=[node["id"]], mode="simple")
                 canvas = self.win.canvas
                 zoom = canvas.zoom
                 # 系统反转滚轮时，向上滚的原始 delta 为负且 inverted=True；必须先归一到向上。

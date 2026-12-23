@@ -23,6 +23,13 @@ from .state import EditorStore
 HANDLE_DIRS = ("nw", "n", "ne", "e", "se", "s", "sw", "w")
 CORNER_HANDLES = {"nw", "ne", "se", "sw"}
 MIN_SIZE = 8.0
+# v1.7.1：四角向外的旋转热区是从角点沿对角线伸出的长方形（仅命中，不绘制）。
+# 宽度是横向全宽；长边从角点量起；角点附近仍优先留给缩放手柄。
+ROTATE_BAR_REACH = 56.0
+ROTATE_BAR_WIDTH = 20.0
+HANDLE_HIT_HALF = 6.5
+ROTATE_CURSOR_SIZE = 32
+ROTATE_CURSOR_SCALE = 0.8
 
 
 class CanvasView(QWidget):
@@ -645,33 +652,36 @@ class CanvasView(QWidget):
             if rect.left() < local_x < rect.right() and rect.top() < local_y < rect.bottom():
                 return None
         centers = self._handle_centers(node)
+        best, best_across = None, float("inf")
         for direction in ("nw", "ne", "se", "sw"):
             corner = centers[direction]
             vx, vy = pos.x() - corner.x(), pos.y() - corner.y()
-            if abs(vx) <= 4.5 and abs(vy) <= 4.5:
+            # 角点周围仍是八向缩放热区；旋转只接到它们之外。
+            if abs(vx) <= HANDLE_HIT_HALF and abs(vy) <= HANDLE_HIT_HALF:
                 continue
             out_x, out_y = corner.x() - cx, corner.y() - cy
             reach = math.hypot(out_x, out_y)
             if reach <= 0:
                 continue
             out_x, out_y = out_x / reach, out_y / reach
+            # 把指针投影到「角点→外侧」的长轴与垂直短轴上，命中区是 reach×width 的旋转长方形。
             along = vx * out_x + vy * out_y
             across = abs(vx * out_y - vy * out_x)
-            if 8.0 <= along <= 30.0 and across <= 4.0:
-                return direction
-        return None
+            if 0.0 <= along <= ROTATE_BAR_REACH and across <= ROTATE_BAR_WIDTH / 2 and across < best_across:
+                best, best_across = direction, across
+        return best
 
     def _rotation_cursor(self) -> QCursor:
         if self._rotation_cursor_cache is not None:
             return self._rotation_cursor_cache
-        # v1.7.0：在左右镜像基础上再上下镜像（180°），弧仍在右、三角头移到左上并指向左；
-        # 三角头收细黑边，与双描边弧线的外黑边观感一致。
-        pixmap = QPixmap(40, 40)
+        # v1.7.1：沿用 v1.7.0 的180°翻转、细黑描边与双描边弧线，但整体缩到32×32（约原40px的80%），
+        # 不再比系统鼠标指针抢眼。等比例缩小，中心热点仍是(16,16)。
+        pixmap = QPixmap(ROTATE_CURSOR_SIZE, ROTATE_CURSOR_SIZE)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.translate(40.0, 40.0)
-        painter.scale(-1.0, -1.0)
+        painter.translate(ROTATE_CURSOR_SIZE, ROTATE_CURSOR_SIZE)
+        painter.scale(-ROTATE_CURSOR_SCALE, -ROTATE_CURSOR_SCALE)
         arc = QRectF(8, 8, 24, 24)
         for width, color in ((5.2, QColor("#07171c")), (2.5, QColor("#f2fff9"))):
             pen = QPen(color, width)
@@ -684,7 +694,7 @@ class CanvasView(QWidget):
         painter.setBrush(QColor("#f2fff9"))
         painter.drawPolygon(arrow)
         painter.end()
-        self._rotation_cursor_cache = QCursor(pixmap, 20, 20)
+        self._rotation_cursor_cache = QCursor(pixmap, ROTATE_CURSOR_SIZE // 2, ROTATE_CURSOR_SIZE // 2)
         return self._rotation_cursor_cache
 
     def _hit_node(self, pos: QPointF):
@@ -881,15 +891,16 @@ class CanvasView(QWidget):
         if event.inverted():
             angle_delta, pixel_delta = -angle_delta, -pixel_delta
         delta = angle_delta or pixel_delta * 8
-        # v1.6.4 解决放大/滚动冲突：Ctrl+滚轮永远缩放（即使指针在长页或内嵌模块上）；
-        # 不按 Ctrl 时，长页上的滚轮优先滚动它自身，普通画布区域仍是直接缩放。
+        # v1.6.4：Ctrl+滚轮永远缩放（即使指针在长页或内嵌模块上）。
+        # v1.7.1：普通滚轮只有指针所在的「已选中长页」才消费为滚动；未选中/只选了别的模块时不滚长页，
+        # 落回画布缩放，避免鼠标扫过页面就误滚。选中长页时悬停其内嵌子模块仍滚该页。
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if delta:
                 self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
             event.accept()
             return
         target = self._scroll_node_at_widget(event.position())
-        if target is not None:
+        if target is not None and target["id"] in self.store.selection:
             if delta:
                 props = target["props"]
                 step = max(24.0, float(props.get("fontSize", 14) or 14) * float(props.get("lineHeight", 1.5) or 1.5) * 2.0)
