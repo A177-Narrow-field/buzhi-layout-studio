@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""v1.9.2：真实窗口路由的滚轮回归。
+"""v1.9.2 真实窗口路由滚轮回归；v1.9.3 恢复「先点选，再滚轮调值」契约。
 
-- 属性控件不带 WheelFocus；无论是否已经点选，滚轮都不改属性，只滚外层面板。
+- 未点选的属性控件不带 WheelFocus：悬停滚轮只滚外层面板，不改值、不滚正文、不抢焦点。
+- 已明确点选/聚焦的控件：滚轮恢复原生调值；多行文本框滚自身正文。
 - 连续编辑回到起点时文档等于 before，但最后一帧仍必须重绘；不能再靠点击解锁画面。
 """
 from __future__ import annotations
@@ -177,64 +178,116 @@ class RoutedWheelV192Tests(unittest.TestCase):
             self.assertEqual(store.past, [], "回到手势起点不应多出一条撤销历史")
             self.assertEqual(store.selection, [])
 
-    def test_every_visible_property_value_control_ignores_routed_wheel_hovered_and_focused(self):
+    def value_targets(self, inspector):
+        """可见属性值控件：实际滚轮投递目标、持有焦点的控件、类别。"""
+        targets = []
+        for edit in inspector.content.findChildren(QPlainTextEdit):
+            if edit.isVisible():
+                targets.append((edit.viewport(), edit, "plain-text"))
+        for combo in inspector.content.findChildren(QComboBox):
+            if combo.isVisible():
+                targets.append((combo, combo, "combo"))
+        for cls in (QAbstractSpinBox, QAbstractSlider):
+            for widget in inspector.content.findChildren(cls):
+                if isinstance(widget, QScrollBar) or not widget.isVisible():
+                    continue
+                targets.append((widget, widget, "spin" if isinstance(widget, QAbstractSpinBox) else "slider"))
+        # 同一控件只测一次（viewport/内部 lineEdit 是实际路由目标，不重复计数）。
+        unique, seen = [], set()
+        for target, focus_target, kind in targets:
+            if id(target) not in seen:
+                seen.add(id(target))
+                unique.append((target, focus_target, kind))
+        return unique
+
+    def test_unfocused_every_visible_property_value_control_ignores_routed_wheel(self):
         checked = {}
         for mode in ("simple", "full"):
-            page = self.load_page(select=True, mode=mode)
+            self.load_page(select=True, mode=mode)
             inspector, win, bar = self.win.inspector, self.win, self.win.inspector.scroll.verticalScrollBar()
-            self.win.canvas.setFocus(Qt.FocusReason.MouseFocusReason)
-            self.pump(3)
-            targets = []
-            for edit in inspector.content.findChildren(QPlainTextEdit):
-                if edit.isVisible():
-                    targets.append((edit.viewport(), edit, "plain-text"))
-            for combo in inspector.content.findChildren(QComboBox):
-                if combo.isVisible():
-                    targets.append((combo, combo, "combo"))
-                    self.assertEqual(int(combo.focusPolicy()), int(Qt.FocusPolicy.StrongFocus),
-                                     f"属性下拉框不能保留会抢滚轮焦点的 WheelFocus：{mode}/{combo.currentText()}")
-            for cls in (QAbstractSpinBox, QAbstractSlider):
-                for widget in inspector.content.findChildren(cls):
-                    if isinstance(widget, QScrollBar) or not widget.isVisible():
-                        continue
-                    targets.append((widget, widget, "spin" if isinstance(widget, QAbstractSpinBox) else "slider"))
-            # 同一控件只测一次（viewport/内部 lineEdit 是实际路由目标，不重复计数）。
-            unique, seen = [], set()
-            for target, focus_target, kind in targets:
-                if id(target) not in seen:
-                    seen.add(id(target))
-                    unique.append((target, focus_target, kind))
+            unique = self.value_targets(inspector)
             self.assertGreater(len(unique), 5)
             for target, focus_target, kind in unique:
-                for explicitly_focused in (False, True):
-                    # 每一步都把目标滚到窗口中段；前一次滚轮已经移动了外层面板。
-                    bar.setValue(max(0, bar.maximum() // 2))
-                    self.pump(3)
-                    inspector.scroll.ensureWidgetVisible(target, 55, 85)
-                    self.pump(5)
-                    if explicitly_focused:
-                        focus_target.setFocus(Qt.FocusReason.MouseFocusReason)
-                    else:
-                        self.win.canvas.setFocus(Qt.FocusReason.MouseFocusReason)
-                    self.pump(3)
-                    self.assertEqual(focus_target.hasFocus(), explicitly_focused)
-                    window_point = QPointF(target.mapTo(win, target.rect().center()))
-                    self.assertTrue(win.rect().contains(window_point.toPoint()),
-                                    f"{type(target).__name__} 不在窗口内，滚轮没有真正送达")
-                    before, before_bar = copy.deepcopy(self.win.store.doc), bar.value()
-                    internal = focus_target.verticalScrollBar() if kind == "plain-text" else None
-                    internal_before = internal.value() if internal is not None else None
-                    # 向外层面板可以滚动的方向滚；方向选择不改变“值绝不能变”的断言。
-                    angle = 120 if before_bar >= bar.maximum() else -120
-                    self.window_wheel(window_point, angle)
-                    label = f"{mode}/{type(target).__name__}/focused={explicitly_focused}"
-                    self.assertEqual(self.win.store.doc, before, f"{label} 被滚轮改了文档")
-                    if internal is not None:
-                        self.assertEqual(internal.value(), internal_before, f"{label} 滚了文本框自身")
-                    self.assertNotEqual(bar.value(), before_bar, f"{label} 滚轮没有滚动外层面板")
-                    if not explicitly_focused:
-                        self.assertFalse(focus_target.hasFocus(), f"{label} 未点选的控件被滚轮抢走焦点")
-                    checked[kind] = checked.get(kind, 0) + 1
+                if kind == "combo":
+                    self.assertEqual(int(target.focusPolicy()), int(Qt.FocusPolicy.StrongFocus),
+                                     f"属性下拉框不能保留会抢滚轮焦点的 WheelFocus：{mode}/{target.currentText()}")
+                bar.setValue(max(0, bar.maximum() // 2))
+                self.pump(3)
+                inspector.scroll.ensureWidgetVisible(target, 55, 85)
+                self.pump(5)
+                self.win.canvas.setFocus(Qt.FocusReason.MouseFocusReason)
+                self.pump(3)
+                self.assertFalse(focus_target.hasFocus())
+                window_point = QPointF(target.mapTo(win, target.rect().center()))
+                self.assertTrue(win.rect().contains(window_point.toPoint()),
+                                f"{type(target).__name__} 不在窗口内，滚轮没有真正送达")
+                before, before_bar = copy.deepcopy(self.win.store.doc), bar.value()
+                internal = focus_target.verticalScrollBar() if kind == "plain-text" else None
+                internal_before = internal.value() if internal is not None else None
+                angle = 120 if before_bar >= bar.maximum() else -120
+                self.window_wheel(window_point, angle)
+                label = f"{mode}/{type(target).__name__}/unfocused"
+                self.assertEqual(self.win.store.doc, before, f"{label} 被滚轮改了文档")
+                if internal is not None:
+                    self.assertEqual(internal.value(), internal_before, f"{label} 滚了文本框自身")
+                self.assertNotEqual(bar.value(), before_bar, f"{label} 滚轮没有滚动外层面板")
+                self.assertFalse(focus_target.hasFocus(), f"{label} 控件被滚轮抢走焦点")
+                checked[kind] = checked.get(kind, 0) + 1
+        self.assertGreaterEqual(checked.get("combo", 0), 2)
+        self.assertGreaterEqual(checked.get("spin", 0), 2)
+        self.assertGreaterEqual(checked.get("slider", 0), 2)
+        self.assertGreaterEqual(checked.get("plain-text", 0), 2)
+
+    def test_explicitly_focused_property_value_controls_take_routed_wheel_again(self):
+        checked = {}
+        for mode in ("simple", "full"):
+            # 聚焦后调值会改文档并重建属性控件；每个控件都用全新页面，避免拿失效包装对象。
+            self.load_page(select=True, mode=mode)
+            target_count = len(self.value_targets(self.win.inspector))
+            self.assertGreater(target_count, 5)
+            for index in range(target_count):
+                self.load_page(select=True, mode=mode)
+                inspector, win = self.win.inspector, self.win
+                bar = inspector.scroll.verticalScrollBar()
+                unique = self.value_targets(inspector)
+                self.assertEqual(len(unique), target_count)
+                target, focus_target, kind = unique[index]
+                bar.setValue(max(0, bar.maximum() // 2))
+                self.pump(3)
+                inspector.scroll.ensureWidgetVisible(target, 55, 85)
+                self.pump(5)
+                focus_target.setFocus(Qt.FocusReason.MouseFocusReason)
+                self.pump(3)
+                self.assertTrue(focus_target.hasFocus(), f"{mode}/{kind}/#{index} 未获得显式焦点")
+                window_point = QPointF(target.mapTo(win, target.rect().center()))
+                self.assertTrue(win.rect().contains(window_point.toPoint()))
+                before, before_bar = copy.deepcopy(self.win.store.doc), bar.value()
+                if kind == "plain-text":
+                    internal = focus_target.verticalScrollBar()
+                    if internal.maximum() <= 0:
+                        # 单行/空文本域没有可滚正文；多行正文框才验证内部滚轮。
+                        continue
+                    internal_before = internal.value()
+                    angle = -120 if internal_before < internal.maximum() else 120
+                elif kind == "combo":
+                    angle = -120 if target.currentIndex() < target.count() - 1 else 120
+                elif kind == "slider":
+                    angle = -120 if target.value() > target.minimum() else 120
+                elif kind == "spin":
+                    self.assertLess(target.minimum(), target.maximum())
+                    angle = 120 if target.value() < target.maximum() else -120
+                else:
+                    self.fail(f"未知属性控件 {kind}")
+                self.window_wheel(window_point, angle)
+                label = f"{mode}/{kind}/{type(target).__name__}/#{index}"
+                self.assertEqual(bar.value(), before_bar, f"{label} 已聚焦，滚轮不应再滚外层面板")
+                if kind == "plain-text":
+                    # 已点选的正文框：滚轮滚它自己的正文，不改文档。
+                    self.assertEqual(win.store.doc, before, f"{label} 滚轮改了正文内容")
+                    self.assertNotEqual(internal.value(), internal_before, f"{label} 聚焦后滚轮没有滚动正文")
+                else:
+                    self.assertNotEqual(win.store.doc, before, f"{label} 已聚焦，滚轮必须恢复调节属性值")
+                checked[kind] = checked.get(kind, 0) + 1
         self.assertGreaterEqual(checked.get("combo", 0), 2)
         self.assertGreaterEqual(checked.get("spin", 0), 2)
         self.assertGreaterEqual(checked.get("slider", 0), 2)
@@ -251,19 +304,20 @@ class DialogWheelV192Tests(unittest.TestCase):
             self.app.processEvents()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
-    def test_screen_dialog_custom_width_and_height_ignore_wheel_hovered_and_focused(self):
-        dispose_stale_top_levels()
-        dialog = ScreenDialog(None, 1920, 1080)
-        dialog.show()
-        self.pump(8)
-        QTest.qWait(100)
-        self.pump(4)
-        try:
-            panel = dialog._wheel_panel
-            bar = panel.verticalScrollBar()
-            self.assertGreater(bar.maximum(), 60)
-            for box, original in ((dialog.width_input, 1920), (dialog.height_input, 1080)):
-                for focused in (False, True):
+    def test_screen_dialog_custom_width_and_height_only_take_wheel_when_focused(self):
+        for which, original in (("width", 1920), ("height", 1080)):
+            for focused in (False, True):
+                dispose_stale_top_levels()
+                dialog = ScreenDialog(None, 1920, 1080)
+                dialog.show()
+                self.pump(8)
+                QTest.qWait(100)
+                self.pump(4)
+                try:
+                    panel = dialog._wheel_panel
+                    bar = panel.verticalScrollBar()
+                    self.assertGreater(bar.maximum(), 60)
+                    box = dialog.width_input if which == "width" else dialog.height_input
                     bar.setValue(max(0, bar.maximum() // 2))
                     self.pump(3)
                     panel.ensureWidgetVisible(box, 30, 30)
@@ -277,18 +331,25 @@ class DialogWheelV192Tests(unittest.TestCase):
                     point = QPointF(box.mapTo(dialog, box.rect().center()))
                     self.assertTrue(dialog.rect().contains(point.toPoint()))
                     before_bar = bar.value()
-                    angle = 120 if before_bar >= bar.maximum() else -120
+                    angle = 120 if focused or before_bar >= bar.maximum() else -120
                     QTest.wheelEvent(dialog.windowHandle(), point, QPoint(0, angle), QPoint(),
                                      Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate)
                     self.pump(5)
-                    self.assertEqual(box.value(), original)
-                    self.assertNotEqual(bar.value(), before_bar)
-                    if not focused:
-                        self.assertFalse(box.hasFocus() or box.lineEdit().hasFocus())
-        finally:
-            dialog.close()
-            dialog.deleteLater()
-            self.pump(5)
+                    label = f"screen dialog {which} focused={focused}"
+                    if focused:
+                        # v1.9.3：明确点选尺寸框后，滚轮恢复由 Qt 原生步进调值，不再滚面板。
+                        self.assertGreater(box.value(), original, label)
+                        self.assertEqual(bar.value(), before_bar, label)
+                    else:
+                        self.assertEqual(box.value(), original, label)
+                        self.assertNotEqual(bar.value(), before_bar, label)
+                        self.assertFalse(box.hasFocus() or box.lineEdit().hasFocus(), label)
+                finally:
+                    dialog.close()
+                    dialog.deleteLater()
+                    self.pump(6)
+                    QTest.qWait(30)
+                    self.pump(3)
 
 
 if __name__ == "__main__":

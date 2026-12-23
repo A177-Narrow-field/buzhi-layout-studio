@@ -351,7 +351,7 @@ class ScreenDialog(QDialog):
 
         scroll = QScrollArea(self)
         self._wheel_panel = scroll
-        self._wheel_value_inputs = set()
+        self._wheel_value_inputs = {}
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -382,13 +382,12 @@ class ScreenDialog(QDialog):
             box.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             box.setMinimumHeight(32)
             box.setToolTip(f"{name}（64–8192 px）")
-            # 与右侧属性面板一致：悬停滚轮只滚对话框，不偷偷改尺寸；点选后仍可用键盘/按钮改。
+            # 与右侧属性面板一致：悬停滚轮只滚对话框；明确点选这个尺寸框后，滚轮才调值。
             box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-            self._wheel_value_inputs.add(box)
-            box.installEventFilter(self)
-            if box.lineEdit() is not None:
-                self._wheel_value_inputs.add(box.lineEdit())
-                box.lineEdit().installEventFilter(self)
+            for target in (box, box.lineEdit()):
+                if target is not None:
+                    self._wheel_value_inputs[target] = box
+                    target.installEventFilter(self)
         custom_row.addWidget(make_field("宽度（px）", self.width_input, content), 1)
         times = QLabel("×", content)
         times.setObjectName("mutedText")
@@ -411,7 +410,14 @@ class ScreenDialog(QDialog):
         outer.addWidget(scroll, 1)
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.Wheel and watched in getattr(self, "_wheel_value_inputs", set()):
+        box = getattr(self, "_wheel_value_inputs", {}).get(watched)
+        if event.type() == QEvent.Type.Wheel and box is not None:
+            edit = box.lineEdit()
+            if box.hasFocus() or (edit is not None and edit.hasFocus()):
+                if watched is not box:
+                    QApplication.sendEvent(box, event)
+                    return True
+                return super().eventFilter(watched, event)
             pixels, angle = event.pixelDelta(), event.angleDelta()
             if pixels.y() or pixels.x():
                 delta = float(pixels.y() or pixels.x())
