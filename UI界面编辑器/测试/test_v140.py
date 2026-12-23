@@ -465,7 +465,8 @@ class InspectorModesV140Tests(GuiCase):
         self.replace_with_blank("逐类型精简/完整")
         cases = [("base_panel", "style.shadow", "props.divider"),
                  ("base_button", "props.action", "style.shadow"),
-                 ("base_label", "props.lineHeight", "props.fontFamily"),
+                 # v1.9.0：独立文本的精简已直接给出字体、字重、字号、行高、对齐；字距/斜体/垂直对齐仍属完整项。
+                 ("base_label", "props.italic", "props.valign"),
                  ("base_slot", "style.border", "style.radius"),
                  ("base_image", "style.shadow", "props.alt"),
                  ("base_progress", "style.track", "props.showValue"),

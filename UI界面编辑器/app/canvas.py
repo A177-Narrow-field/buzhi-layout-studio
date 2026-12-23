@@ -56,6 +56,11 @@ class CanvasView(QWidget):
         self.origin = QPointF(0, 0)
         self.fit_mode = True
         self.preview = False
+        # v1.9.0：整页布局模式只投影到临时绘制文档，不改 frame.height / scrollY。
+        # None=普通画布或滚动预览；设置 id=把该未旋转长页完整展开供布置内容。
+        self.scroll_edit_id: str | None = None
+        self._scroll_edit_view = None
+        self._view_doc_cache = None
         self.show_grid = False
         self.snap_enabled = True
         self.guides: list[dict] = []
@@ -106,10 +111,116 @@ class CanvasView(QWidget):
     def document(self) -> dict:
         return self.store.doc
 
+    def _view_doc(self) -> dict:
+        """当前画布用于绘制的文档；整页布局时仅在副本上展开长页。"""
+        if not self.scroll_edit_id:
+            return self.store.doc
+        if self._view_doc_cache is not None:
+            return self._view_doc_cache
+        page = self.store.node(self.scroll_edit_id)
+        if page is None or page.get("type") != "scroll" or abs(float(page.get("rotation", 0) or 0)) > 0.001:
+            self.scroll_edit_id = None
+            return self.store.doc
+        doc = copy.deepcopy(self.store.doc)
+        node = M.get_node(doc, self.scroll_edit_id)
+        f = node["frame"]
+        rect = QRectF(0, 0, f["width"], f["height"])
+        bounds = DocumentRenderer.scroll_metrics(node["props"], rect, M.scroll_children(self.store.doc, node["id"]))
+        # 多出来的 auto_max_scroll 正是固定窗口装不下的内容；加到绘制副本后整页可见。
+        f["height"] = f["height"] + bounds["auto_max_scroll"]
+        node["props"]["scrollY"] = 0
+        node["props"].pop("scrollHold", None)
+        # 小窗口时 scroll_metrics 会把超大 contentPadding 夹到 min(W,H)；展开后若用原数值，
+        # 内边距会突然变大、正文列变窄重排，甚至新增高度都不够到底。冻结原始视口的有效值。
+        node["props"]["contentPadding"] = bounds["pad"]
+        # 整页布局不显示滚动条；保留原宽度参与布局，正文列绝不因此变宽跳字。
+        for key in ("scrollbarTrack", "scrollbarThumb", "scrollbarBorder"):
+            node["props"][key] = "#00000000"
+        node["props"]["scrollbarBorderWidth"] = 0
+        node["props"]["scrollbarThumbStyle"] = "flat"
+        sw, sh = float(doc["screen"]["width"]), float(doc["screen"]["height"])
+        doc["screen"]["width"] = max(sw, float(f["x"] + f["width"]) + 44.0)
+        doc["screen"]["height"] = max(sh, float(f["y"] + f["height"]) + 44.0)
+        self._view_doc_cache = doc
+        return doc
+
+    def _invalidate_view_doc(self) -> None:
+        self._view_doc_cache = None
+
+    def _projected_scroll_node(self, parent: dict) -> dict:
+        if self.scroll_edit_id and parent.get("id") == self.scroll_edit_id:
+            projected = M.get_node(self._view_doc(), parent["id"])
+            if projected is not None:
+                return projected
+        return parent
+
+    def scroll_edit_supported(self, node: dict | None) -> bool:
+        return bool(node and node.get("type") == "scroll" and node.get("visible", True)
+                    and abs(float(node.get("rotation", 0) or 0)) < 0.001)
+
+    def set_scroll_edit_mode(self, node_id: str | None) -> bool:
+        """进入/退出整页布局。只切视图，不写文档、不产生撤销步骤。"""
+        self.store.finish_edit()
+        if node_id and not self.scroll_edit_supported(self.store.node(node_id)):
+            node_id = None
+        if node_id == self.scroll_edit_id:
+            return bool(node_id)
+        self.drag = None
+        self.guides = []
+        self.marquee = None
+        self._hover_handle_name = None
+        self._hover_rotate_name = None
+        if self.scroll_edit_id:
+            self.scroll_edit_id = None
+            self._invalidate_view_doc()
+            self._restore_scroll_edit_view()
+            self._set_default_cursor()
+            self.update()
+            return False
+        if not node_id:
+            return False
+        self.scroll_edit_id = node_id
+        self._scroll_edit_view = {"zoom": self.zoom, "origin": QPointF(self.origin), "fit": self.fit_mode}
+        self._invalidate_view_doc()
+        self._fit_scroll_edit_page(node_id)
+        self._set_default_cursor()
+        self.update()
+        return True
+
+    def _restore_scroll_edit_view(self) -> None:
+        old = self._scroll_edit_view
+        self._scroll_edit_view = None
+        if old is None:
+            return
+        self.fit_mode = bool(old["fit"])
+        if self.fit_mode:
+            # 整页布局期间窗口可能改过大小；重新按当前画布适配，不能恢复旧尺寸的数值。
+            self.fit_to_view()
+        else:
+            self.zoom, self.origin = old["zoom"], QPointF(old["origin"])
+            self._clamp_origin()
+            self.zoomChanged.emit(self.zoom)
+            self.update()
+
+    def _fit_scroll_edit_page(self, node_id: str) -> None:
+        """整页布局进入时把完整长页（含视口外内容）放入视图，而不是只适应原始屏幕。"""
+        projected = M.get_node(self._view_doc(), node_id)
+        if projected is None:
+            return
+        f = projected["frame"]
+        margin_x, margin_y = 48.0, 52.0
+        avail_w = max(120.0, self.width() - margin_x * 2)
+        avail_h = max(100.0, self.height() - margin_y * 2 - 30.0)
+        self.zoom = max(0.1, min(2.0, min(avail_w / max(1.0, f["width"]), avail_h / max(1.0, f["height"]))))
+        cx, cy = f["x"] + f["width"] / 2.0, f["y"] + f["height"] / 2.0
+        self.origin = QPointF(self.width() / 2.0 - cx * self.zoom, self.height() / 2.0 - cy * self.zoom)
+        self.fit_mode = True
+        self.zoomChanged.emit(self.zoom)
+        self.update()
+
     def _canvas_rect(self) -> QRectF:
-        return QRectF(self.origin.x(), self.origin.y(),
-                      self.store.doc["screen"]["width"] * self.zoom,
-                      self.store.doc["screen"]["height"] * self.zoom)
+        screen = self._view_doc()["screen"]
+        return QRectF(self.origin.x(), self.origin.y(), screen["width"] * self.zoom, screen["height"] * self.zoom)
 
     # ------------------------------------------------------------------ 拖入（图片文件 / 库模块 / 模板）
     @staticmethod
@@ -193,12 +304,14 @@ class CanvasView(QWidget):
 
     def _child_content_point(self, parent: dict, doc_point: QPointF) -> QPointF | None:
         """设计坐标 → 长页正文内容坐标（已含当前滚动偏移），含父长页旋转的逆变换。"""
-        local = self._point_in_node_local(parent, doc_point)
+        # 命中必须用绘制投影：整页布局里正文在原始 frame 下方仍然存在，才能在那里拖放。
+        projected = self._projected_scroll_node(parent)
+        local = self._point_in_node_local(projected, doc_point)
         if local is None:
             return None
-        f = parent["frame"]
+        f = projected["frame"]
         pf = QRectF(0, 0, f["width"], f["height"])
-        m = DocumentRenderer.scroll_metrics(parent["props"], pf, self._children_of(parent))
+        m = DocumentRenderer.scroll_metrics(projected["props"], pf, self._children_of(parent))
         px, py = local.x() - f["x"], local.y() - f["y"]
         if not m["body"].contains(QPointF(px, py)):
             return None
@@ -226,6 +339,8 @@ class CanvasView(QWidget):
 
     def _scroll_widget_repaint_rect(self, parent: dict):
         """滚动只改一张长页正文，重绘该页区域即可，避免复杂工程每次滚轮都全画布重画。"""
+        if self.scroll_edit_id and parent.get("id") == self.scroll_edit_id:
+            return self.rect()
         f = parent["frame"]
         rect = self._scroll_widget_transform(parent).mapRect(QRectF(0, 0, f["width"], f["height"]))
         return rect.adjusted(-3, -3, 3, 3).toAlignedRect().intersected(self.rect())
@@ -250,8 +365,9 @@ class CanvasView(QWidget):
         if parent is None:
             return None
         t = self._scroll_widget_transform(parent)
-        pf = parent["frame"]
-        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, pf["width"], pf["height"]), self._children_of(parent))
+        projected = self._projected_scroll_node(parent)
+        pf = projected["frame"]
+        m = DocumentRenderer.scroll_metrics(projected["props"], QRectF(0, 0, pf["width"], pf["height"]), self._children_of(parent))
         f = node["frame"]
         t.translate(m["body"].left() + float(f["x"]), m["body"].top() - m["offset"] + float(f["y"]))
         angle = float(node.get("rotation", 0) or 0)
@@ -269,8 +385,9 @@ class CanvasView(QWidget):
         return t.map(QPolygonF([QPointF(0, 0), QPointF(f["width"], 0), QPointF(f["width"], f["height"]), QPointF(0, f["height"])]))
 
     def _scroll_body_widget_path(self, parent: dict) -> QPainterPath:
-        pf = parent["frame"]
-        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, pf["width"], pf["height"]), self._children_of(parent))
+        projected = self._projected_scroll_node(parent)
+        pf = projected["frame"]
+        m = DocumentRenderer.scroll_metrics(projected["props"], QRectF(0, 0, pf["width"], pf["height"]), self._children_of(parent))
         body = m["body"]
         t = self._scroll_widget_transform(parent)
         polygon = t.map(QPolygonF([body.topLeft(), body.topRight(), body.bottomRight(), body.bottomLeft()]))
@@ -285,8 +402,9 @@ class CanvasView(QWidget):
         return t.map(QPointF(f["width"] / 2.0, f["height"] / 2.0)) if t is not None else self.frame_to_widget(f).center()
 
     def _clamp_origin(self) -> None:
-        cw = self.store.doc["screen"]["width"] * self.zoom
-        ch = self.store.doc["screen"]["height"] * self.zoom
+        screen = self._view_doc()["screen"]
+        cw = screen["width"] * self.zoom
+        ch = screen["height"] * self.zoom
         margin = 72.0
         min_x, max_x = margin - cw, max(margin, self.width() - margin)
         min_y, max_y = margin - ch, max(margin, self.height() - margin)
@@ -294,8 +412,9 @@ class CanvasView(QWidget):
         self.origin.setY(max(min_y, min(max_y, self.origin.y())))
 
     def fit_to_view(self) -> None:
-        sw = float(self.store.doc["screen"]["width"])
-        sh = float(self.store.doc["screen"]["height"])
+        screen = self._view_doc()["screen"]
+        sw = float(screen["width"])
+        sh = float(screen["height"])
         avail_w = max(120.0, self.width() - 104.0)
         avail_h = max(100.0, self.height() - 104.0)
         self.zoom = max(0.1, min(4.0, min(avail_w / sw, avail_h / sh)))
@@ -383,7 +502,10 @@ class CanvasView(QWidget):
         super().hideEvent(event)
 
     def set_preview_mode(self, enabled: bool) -> None:
-        self.preview = bool(enabled)
+        enabled = bool(enabled)
+        if enabled and self.scroll_edit_id:
+            self.set_scroll_edit_mode(None)
+        self.preview = enabled
         if self.preview:
             self.store.finish_edit()
             self.drag = None
@@ -421,7 +543,8 @@ class CanvasView(QWidget):
             for x in range(14, self.width(), step):
                 painter.drawRect(x, y, 2, 2)
 
-        screen = self.store.doc["screen"]
+        view_doc = self._view_doc()
+        screen = view_doc["screen"]
         canvas_rect = self._canvas_rect()
 
         # 画布外侧的柔和投影
@@ -456,7 +579,7 @@ class CanvasView(QWidget):
         painter.translate(self.origin)
         painter.scale(self.zoom, self.zoom)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
-        DocumentRenderer.paint_document(painter, self.store.doc, background=True, only_visible=True)
+        DocumentRenderer.paint_document(painter, view_doc, background=True, only_visible=True)
 
         # 网格
         if self.show_grid and not self.preview:
@@ -480,6 +603,7 @@ class CanvasView(QWidget):
                     y += grid
         painter.restore()
         painter.restore()  # clip
+        self._paint_scroll_edit_guides(painter)
 
         # 选择框 / 手柄 / 参考线 / 框选 —— 屏幕坐标绘制，保持线条粗细稳定
         self._paint_selection(painter, canvas_rect)
@@ -489,6 +613,63 @@ class CanvasView(QWidget):
             self._paint_empty_hint(painter, canvas_rect)
 
         painter.end()
+
+    def _paint_scroll_edit_guides(self, painter: QPainter) -> None:
+        """整页布局里用实际像素标出固定可见窗口、视口外内容和整页下边界。"""
+        if not self.scroll_edit_id or self.preview:
+            return
+        page = self.store.node(self.scroll_edit_id)
+        projected = M.get_node(self._view_doc(), self.scroll_edit_id)
+        if page is None or projected is None:
+            return
+        f, full = page["frame"], projected["frame"]
+        t = self._scroll_widget_transform(page)
+        window = t.mapRect(QRectF(0, 0, f["width"], f["height"]))
+        whole = t.mapRect(QRectF(0, 0, full["width"], full["height"]))
+        extra = max(0.0, float(full["height"] - f["height"]))
+        accent = QColor("#74e2bd")
+        if extra > 0.5:
+            outside = QRectF(whole.left(), window.bottom(), whole.width(), extra * self.zoom)
+            painter.save()
+            painter.setClipRect(t.mapRect(QRectF(5, f["height"], f["width"] - 10, extra)), Qt.ClipOperation.IntersectClip)
+            painter.fillRect(outside, QColor(53, 157, 137, 20))
+            painter.setPen(QPen(QColor(105, 211, 187, 38), 1))
+            step = 18
+            start = outside.left() - outside.height()
+            while start < outside.right():
+                painter.drawLine(QPointF(start, outside.bottom()), QPointF(start + outside.height(), outside.top()))
+                start += step
+            painter.restore()
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        pen = QPen(accent, 2.0)
+        pen.setCosmetic(True)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(window)
+        if extra > 0.5:
+            painter.setPen(QPen(QColor("#a9f5df"), 1.4, Qt.PenStyle.DashLine))
+            painter.drawLine(QPointF(whole.left(), whole.bottom()), QPointF(whole.right(), whole.bottom()))
+        painter.setFont(make_font(11, "sans", 600))
+        fm = painter.fontMetrics()
+
+        def badge(text, x, y, bg, fg):
+            width = fm.horizontalAdvance(text) + 16
+            rect = QRectF(max(4.0, min(self.width() - width - 4.0, x)), max(4.0, y), width, 24)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(bg)
+            painter.drawRoundedRect(rect, 5, 5)
+            painter.setPen(fg)
+            painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), text)
+
+        badge(f"可见窗口  {f['width']:g} × {f['height']:g}", window.left(), window.top() - 28,
+              QColor("#123a31"), QColor("#9cf6dc"))
+        if extra > 0.5:
+            badge(f"视口外内容 · 预览时滚动查看", window.left(), window.bottom() + 7,
+                  QColor(22, 44, 45, 238), QColor("#cdebe5"))
+            badge(f"整页全长  {full['height']:g}px", whole.left(), whole.bottom() - 29,
+                  QColor("#123a31"), QColor("#9cf6dc"))
+        painter.restore()
 
     def _paint_selection(self, painter: QPainter, canvas_rect: QRectF) -> None:
         if self.preview:
@@ -662,6 +843,10 @@ class CanvasView(QWidget):
         node = nodes[0]
         if not node.get("visible", True) or node.get("locked", False):
             return None
+        # 整页布局只支持未旋转长页；布局中禁用该页的旋转手柄，避免拖到一半退出投影造成跳动。
+        # 仍可在完整属性输入旋转角度：一旦非零会自动回到普通视图/预览。
+        if self.scroll_edit_id and node["id"] == self.scroll_edit_id:
+            return None
         if self._parent_of(node) is not None:
             polygon = self._child_widget_polygon(node)
             if polygon.containsPoint(pos, Qt.FillRule.OddEvenFill):
@@ -725,7 +910,8 @@ class CanvasView(QWidget):
 
     def _hit_node(self, pos: QPointF):
         p = self.widget_to_doc(pos)
-        for node in reversed(self.store.doc["nodes"]):
+        # 整页布局用投影后的长页边界命中，才能在原视口下方选中、拖动内容。
+        for node in reversed(self._view_doc()["nodes"]):
             if node.get("parentId") or not node.get("visible", True):
                 continue
             local = self._point_in_node_local(node, p)
@@ -864,11 +1050,11 @@ class CanvasView(QWidget):
 
     def _scroll_node_at_doc(self, point: QPointF):
         """设计坐标处最上层的可见长页（内嵌子模块不拦截，滚轮始终滚动它所在的长页）。"""
-        for node in reversed(self.store.doc["nodes"]):
+        for node in reversed(self._view_doc()["nodes"]):
             if node.get("parentId") or node.get("type") != "scroll" or not node.get("visible", True):
                 continue
             if self._point_in_node_local(node, point) is not None:
-                return node
+                return self.store.node(node["id"])
         return None
 
     def _scroll_node_at_widget(self, pos: QPointF):
@@ -886,9 +1072,10 @@ class CanvasView(QWidget):
         return {"parent": parent, "point": content}
 
     def scroll_center_content_point(self, parent: dict) -> QPointF:
-        """父长页当前可见正文的中心，换算成页面内容坐标（插入时自动加上当前滚动偏移）。"""
-        f = parent["frame"]
-        m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(parent))
+        """父长页当前可见正文的中心，换算成页面内容坐标（预览含偏移；整页布局为完整内容中心）。"""
+        shown = self._projected_scroll_node(parent)
+        f = shown["frame"]
+        m = DocumentRenderer.scroll_metrics(shown["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(parent))
         return QPointF(m["body"].width() / 2.0, m["body"].height() / 2.0 + m["offset"])
 
     @staticmethod
@@ -980,7 +1167,9 @@ class CanvasView(QWidget):
         return changed
 
     def _scrollbar_hit(self, pos: QPointF):
-        """当前可滚长页的滚动条命中：区分抓住滑块或点击轨道，返回页面局部坐标和度量。"""
+        """当前可滚长页的滚动条命中：整页布局没有滚动条；预览时区分滑块/轨道。"""
+        if self.scroll_edit_id:
+            return None
         target = self._wheel_scroll_target(pos)
         if target is None or target.get("locked", False):
             return None
@@ -1019,7 +1208,9 @@ class CanvasView(QWidget):
             self.scroll_node_by(drag["node_id"], offset - current)
 
     def _wheel_scroll_target(self, pos: QPointF):
-        """返回当前操作的已选长页：选中的是它的内嵌子模块时，仍算在这张长页里操作。"""
+        """返回当前操作的已选长页：整页布局只编辑，不滚预览。"""
+        if self.scroll_edit_id:
+            return None
         target = self._scroll_node_at_widget(pos)
         if target is None:
             return None
@@ -1033,7 +1224,6 @@ class CanvasView(QWidget):
 
     def wheelEvent(self, event) -> None:
         raw_angle, raw_pixel = event.angleDelta(), event.pixelDelta()
-        self._log_wheel_event(event, raw_angle, raw_pixel)
         angle_delta, pixel_delta = raw_angle.y(), raw_pixel.y()
         angle_x, pixel_x = raw_angle.x(), raw_pixel.x()
         # v1.6.6：Windows 开启“滚轮反转/自然滚动”后 Qt 会把 inverted 置真并送出反号 delta。
@@ -1052,6 +1242,15 @@ class CanvasView(QWidget):
                 self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
             event.accept()
             return
+        if self.scroll_edit_id:
+            # 整页布局里滚轮移动的是编辑视区，绝不改预览滚动位置；Ctrl+滚轮仍缩放。
+            if delta:
+                self.origin.setY(self.origin.y() + delta / 120.0 * 92.0)
+                self.fit_mode = False
+                self._clamp_origin()
+                self.update()
+            event.accept()
+            return
         target = self._wheel_scroll_target(event.position())
         if target is not None:
             if delta:
@@ -1063,27 +1262,6 @@ class CanvasView(QWidget):
         if delta:
             self.zoom_by_at(1.13 if delta > 0 else 1 / 1.13, event.position())
         event.accept()
-
-    def _log_wheel_event(self, event, raw_angle, raw_pixel) -> None:
-        """临时硬件诊断：只写滚动诊断日志，不改文档。定位后移除。"""
-        try:
-            pos = event.position()
-            target = self._wheel_scroll_target(pos)
-            node = self.store.node(target["id"]) if target else None
-            device = event.device()
-            devname = str(getattr(device, "name", lambda: "")()) if device else ""
-            active = self.store.selected_nodes()[0] if self.store.selected_nodes() else {}
-            storage = getattr(self.window(), "storage", None)
-            if storage is None:
-                return
-            storage.log(
-                "滚轮诊断: " + f"angle=({raw_angle.x()},{raw_angle.y()}) pixel=({raw_pixel.x()},{raw_pixel.y()}) "
-                + f"inverted={event.inverted()} mods={int(event.modifiers().value)} buttons={int(event.buttons().value)} "
-                + f"phase={event.phase()} pos=({pos.x():.2f},{pos.y():.2f}) "
-                + f"target={target['id'] if target else None} selected={active.get('id')} zoom={self.zoom:.3f} "
-                + f"scrollY={node['props'].get('scrollY') if node else None} device={devname!r}")
-        except Exception:
-            pass
 
     def zoom_by_at(self, factor: float, anchor: QPointF) -> None:
         self.set_zoom(self.zoom * factor, anchor)
@@ -1819,19 +1997,29 @@ class CanvasView(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if self.fit_mode:
-            self.fit_to_view()
+            if self.scroll_edit_id:
+                self._fit_scroll_edit_page(self.scroll_edit_id)
+            else:
+                self.fit_to_view()
         else:
             self._clamp_origin()
 
     # ------------------------------------------------------------------ Store 回调 / 编辑命令
     def _on_store_changed(self, reason: str) -> None:
+        self._invalidate_view_doc()
         if reason == "load":
+            self.scroll_edit_id = None
+            self._scroll_edit_view = None
             self.guides = []
             self.marquee = None
             self.drag = None
             self.fit_mode = True
             self._hover_handle_name = None
             QTimer.singleShot(0, self.fit_to_view)
+        elif self.scroll_edit_id and not self.scroll_edit_supported(self.store.node(self.scroll_edit_id)):
+            # 长页被旋转/隐藏/删除时自动退出投影并还原进入前的视图，不留下半套模式状态。
+            self.scroll_edit_id = None
+            self._restore_scroll_edit_view()
         self.update()
 
     def _finish_nudge(self) -> None:

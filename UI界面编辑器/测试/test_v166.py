@@ -207,13 +207,16 @@ class GuiV166Tests(unittest.TestCase):
                 self.load_nodes([node], [node["id"]], mode="simple")
                 inspector = self.win.inspector
                 props_paths = {b["path"] for b in inspector.bindings if b["scope"] == "node" and b["path"].startswith("props.")}
-                self.assertEqual(props_paths, {"props.title", "props.subtitle", "props.content", "props.contentOpacity", "props.backgroundOpacity", "props.scrollbarSide", "props.scrollbarWidth"})
+                # v1.9.0：精简首屏直接显示自带文字的字体、字号、行高和内边距；高级滚动条微调仍在完整模式。
+                self.assertEqual(props_paths, {"props.title", "props.subtitle", "props.content", "props.contentOpacity", "props.backgroundOpacity", "props.scrollbarSide", "props.scrollbarWidth", "props.fontFamily", "props.fontWeight", "props.titleSize", "props.subtitleSize", "props.fontSize", "props.lineHeight", "props.letterSpacing", "props.itemGap", "props.contentPadding"})
                 self.assertFalse(any(b.text() == "回到长页顶部" for b in inspector.content.findChildren(QPushButton)))
                 labels = [lab.text() for lab in inspector.content.findChildren(QLabel) if lab.objectName() == "fieldLabel"]
                 self.assertIn("滚动条放在", labels)
                 self.assertIn("滚动条宽度", labels)
-                for advanced_label in ("标题 / 正文字号", "水平微调 X（正=右）", "垂直微调 Y（正=下）", "当前滚动位置（px，0 = 顶部）"):
+                for advanced_label in ("水平微调 X（正=右）", "垂直微调 Y（正=下）", "当前滚动位置（px，0 = 顶部）"):
                     self.assertNotIn(advanced_label, labels)
+                for core_label in ("字体", "标题 / 副标题字号", "正文字号 / 行高（倍）", "字距 / 条目间距 / 内边距"):
+                    self.assertIn(core_label, labels)
                 hint = next(lab.text() for lab in inspector.content.findChildren(QLabel) if lab.objectName() == "hintText" and "正文每行一条" in lab.text())
                 self.assertLess(len(hint), 65)
                 heights[kind] = inspector.content.sizeHint().height()

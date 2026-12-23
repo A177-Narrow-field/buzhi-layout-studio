@@ -833,10 +833,10 @@ class Inspector(QWidget):
         else:
             x_min, x_max, y_min = -100000, 100000, -100000
         for prefix, key, minimum, maximum, tip in (
-            ("X", "x", x_min, x_max, "X：父长页正文视口内，按当前旋转外接框可放置的 frame.x 范围（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
-            ("Y", "y", y_min, 100000, "Y：旋转后外接框上沿不能越过正文顶部；范围按当前旋转计算，随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
-            ("W", "width", 8, 20000, "W：模块宽度（设计像素）"),
-            ("H", "height", 8, 20000, "H：模块高度（设计像素）"),
+            ("X", "x", x_min, x_max, "X：页面在屏幕画布上的位置（不是滚动位置）" if node.get("type") == "scroll" else ("X：父长页正文视口内，按当前旋转外接框可放置的 frame.x 范围（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离")),
+            ("Y", "y", y_min, 100000, "Y：页面在屏幕画布上的位置（不是滚动位置）" if node.get("type") == "scroll" else ("Y：旋转后外接框上沿不能越过正文顶部；范围按当前旋转计算，随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离")),
+            ("W", "width", 8, 20000, "W：长页固定可见窗口的宽度；不是内容总宽度或屏幕分辨率" if node.get("type") == "scroll" else "W：模块宽度（设计像素）"),
+            ("H", "height", 8, 20000, "H：长页固定可见窗口的高度；不是内容总长度。内容总高与可滚动距离请看画布上方长页工作区" if node.get("type") == "scroll" else "H：模块高度（设计像素）"),
         ):
             unit = UnitInput(prefix, f[key], minimum, maximum, 1, 0, parent=self.content)
             unit.setToolTip(tip)
@@ -891,10 +891,16 @@ class Inspector(QWidget):
             self._section("常用外观")
             self._add(make_field("按钮底色", self._color("node", "style.fill"), self.content))
         elif node_type == "label":
-            self._section("文字")
+            self._section("文本内容与字体")
+            self._hint("这是独立的文本模块：下面的字体、字号、框大小和 X/Y 只改这块文字，不影响外层长页的自带文字。")
             self._add(make_field("文字内容（支持换行）", self._textarea("node", "props.text", 78, "在这里输入文字…"), self.content))
+            self._add(self._row(self._font_family_fields()))
             self._add(self._row([
                 make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
+                make_field("行高（倍）", self._number("node", "props.lineHeight", 0.6, 4, 0.05, 2), self.content),
+            ]))
+            self._add(self._row([
+                make_field("水平对齐", self._segmented("node", "props.align", C.ALIGN_CHOICES["label"], label="修改水平对齐"), self.content),
                 make_field("文字颜色", self._color("node", "props.color"), self.content),
             ]))
         elif node_type == "slot":
@@ -929,7 +935,7 @@ class Inspector(QWidget):
             self._add(self._shape_field())
             self._add(make_field("填充色", self._color("node", "style.fill"), self.content))
         self._build_embedded_text_layout(node, compact=True)
-        self._section("位置与尺寸")
+        self._section("长页可见窗口（W / H，不是总长度）" if node_type == "scroll" else "位置与尺寸")
         self._build_geometry_compact(node)
         if node_type == "slot":
             self._simple_actions()
@@ -1115,39 +1121,29 @@ class Inspector(QWidget):
 
     def _build_scroll_controls(self, node: dict, *, compact: bool) -> None:
         props = node["props"]
+        self._section("长页自带文字")
+        self._hint("这里改的是外层长页自己的标题、副标题、正文。画布上单独放置的「文本」、按钮、滑块等是内嵌模块，要选中那个模块改它自己的字体和 X/Y。")
         self._add(make_field("顶部固定标题（可留空）", self._line("node", "props.title", "例如：旅者手册", max_length=80), self.content))
         self._add(make_field("固定副标题（可留空）", self._line("node", "props.subtitle", "可留空或写简短说明", max_length=140), self.content))
-        if compact:
-            # v1.6.6：精简只留文字内容 + 最常用的滚动条所在侧/宽度；字号、X/Y 微调、显示开关、
-            # 滚动位置与回顶全部收进完整属性，避免长页首屏比普通模块长出数屏。
-            self._hint("正文每行一条、过长自动换行，标题固定；可在页内放入模块。长页上滚轮滚动、Ctrl+滚轮缩放。")
-        else:
-            self._hint("正文每行一条、过长自动换行，标题固定在顶部。选中一个长页后，点击左侧普通模块或把卡片拖进正文，就会嵌入该页面一起滚动；在画布上点选内嵌模块可直接拖动、缩放、旋转并单独改属性。滚轮：长页上滚动，Ctrl+滚轮始终缩放画布。")
-        self._add(make_field("长页正文（每行一条）", self._textarea("node", "props.content", 118, "在这里输入长页内容，每行一条…"), self.content))
-        self._add(self._range_field("内容透明度（标题、正文与内嵌模块）", "node", "props.contentOpacity", default=100))
-        self._add(self._range_field("背景透明度（底色、渐变、边框与投影）", "node", "props.backgroundOpacity", default=100))
-        if compact:
-            self._add(self._row([
-                make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
-                make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content),
-            ], spacing=6))
-            return
-        else:
-            self._section("长页文字排版")
-            self._add(self._row(self._font_family_fields()))
-            self._add(make_field("标题 / 副标题字号", self._row([
-                self._number("node", "props.titleSize", 6, 300, 1, 0),
-                self._number("node", "props.subtitleSize", 6, 200, 1, 0),
-            ], spacing=4), self.content))
-            self._add(make_field("正文字号 / 行高（倍）", self._row([
-                self._number("node", "props.fontSize", 6, 300, 1, 0),
-                self._number("node", "props.lineHeight", 0.6, 4, 0.05, 2),
-            ], spacing=4), self.content))
-            self._add(make_field("字距 / 条目间距 / 内边距", self._row([
-                self._number("node", "props.letterSpacing", -10, 100, 0.5, 1),
-                self._number("node", "props.itemGap", 0, 500, 1, 0),
-                self._number("node", "props.contentPadding", 0, 400, 1, 0),
-            ], spacing=4), self.content))
+        self._hint("正文每行一条，过长自动换行；标题固定。")
+        self._add(make_field("长页正文（每行一条）", self._textarea("node", "props.content", 108, "在这里输入长页内容，每行一条…"), self.content))
+        self._section("长页文字排版（自带文字）")
+        self._hint("自带文字自动从上往下排：字号和行高决定占多高；内边距控制四周留白，条目间距控制正文行之间。要任意摆放文字，请放独立的「文本」模块。")
+        self._add(self._row(self._font_family_fields()))
+        self._add(make_field("标题 / 副标题字号", self._row([
+            self._number("node", "props.titleSize", 6, 300, 1, 0),
+            self._number("node", "props.subtitleSize", 6, 200, 1, 0),
+        ], spacing=4), self.content))
+        self._add(make_field("正文字号 / 行高（倍）", self._row([
+            self._number("node", "props.fontSize", 6, 300, 1, 0),
+            self._number("node", "props.lineHeight", 0.6, 4, 0.05, 2),
+        ], spacing=4), self.content))
+        self._add(make_field("字距 / 条目间距 / 内边距", self._row([
+            self._number("node", "props.letterSpacing", -10, 100, 0.5, 1),
+            self._number("node", "props.itemGap", 0, 500, 1, 0),
+            self._number("node", "props.contentPadding", 0, 400, 1, 0),
+        ], spacing=4), self.content))
+        if not compact:
             self._add(self._row([
                 make_field("正文颜色", self._color("node", "props.textColor"), self.content),
                 make_field("标题颜色", self._color("node", "props.titleColor"), self.content),
@@ -1157,8 +1153,21 @@ class Inspector(QWidget):
                 make_field("分隔线颜色", self._color("node", "props.dividerColor"), self.content),
             ]))
             self._add(self._toggle_row("标题下方画分隔线", "node", "props.divider"))
+        self._add(self._range_field("内容透明度（标题、正文与内嵌模块）", "node", "props.contentOpacity", default=100))
+        self._add(self._range_field("背景透明度（底色、渐变、边框与投影）", "node", "props.backgroundOpacity", default=100))
+        if compact:
+            # 字号、行高、字体与内边距直接可见；滚动条微调/颜色等高级项留在完整属性。
+            self._section("滚动预览")
+            self._hint("外层长页的 W × H 是固定可见窗口，不是总长度。内容总高度由自带文字和内嵌模块的最下沿自动算出；内容高过窗口的部分才可滚动。画布上方的「整页布局 / 滚动预览」可切换查看全部内容或只看窗口。")
+            self._add(self._row([
+                make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
+                make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0, "", " px"), self.content),
+            ], spacing=6))
+            return
+        else:
+            self._hint("选中长页后，点击左侧普通模块或把卡片拖进正文，就会嵌入页面一起移动；也可在「整页布局」中直接布置视口外内容。标题固定在页顶，正文和内嵌模块一起滚动。")
             self._section("滚动条与滚动位置")
-            self._hint("滚动条可放左侧或右侧，X 以向右为正微调水平位置，Y 以向下为正调整轨道顶部（默认轨道下沿固定，向下时相应缩短）。标题、副标题、正文和分隔线会自动排在滚动条旁边的最大可用文字列，轨道移动或加宽也不会盖住文字。滑块高度默认按「可见区 / 全文高度」自适应；填大于 0 的固定高度才会覆盖自动值。")
+            self._hint("滚动条可放左侧或右侧，X 以向右为正微调水平位置，Y 以向下为正调整轨道顶部（默认轨道下沿固定，向下时相应缩短）。文字列会自动排在滚动条旁边，轨道移动或加宽也不会盖住文字。滑块高度默认按「可见区 / 内容总高」自适应；填大于 0 的固定高度才会覆盖自动值。")
             self._add(self._row([
                 make_field("滚动条放在", self._select("node", "props.scrollbarSide", C.SCROLLBAR_SIDE_CHOICES, label="修改滚动条所在侧"), self.content),
                 make_field("滚动条宽度", self._number("node", "props.scrollbarWidth", 2, 80, 1, 0), self.content),
@@ -1215,15 +1224,17 @@ class Inspector(QWidget):
         h = UnitInput("H", f["height"], 8, 20000, 1, 0, parent=self.content)
         for unit, path, tip in ((x, "frame.x", "X：模块左边缘相对父长页正文内容起点的距离，范围由正文左右边界决定（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
                                 (y, "frame.y", "Y：模块上边缘相对父长页正文内容起点的距离，最小为 0（不能放到正文顶部之外）；随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
-                                (w, "frame.width", "W：模块宽度（设计像素）"),
-                                (h, "frame.height", "H：模块高度（设计像素）")):
+                                (w, "frame.width", "W：长页固定可见窗口宽；不是内容总宽" if node.get("type") == "scroll" else "W：模块宽度（设计像素）"),
+                                (h, "frame.height", "H：长页固定可见窗口高；不是内容总长度" if node.get("type") == "scroll" else "H：模块高度（设计像素）")):
             unit.setToolTip(tip)
             unit.valueChanged.connect(lambda val, p=path: self._live("node", p, float(val), reason="geometry", label="调整位置尺寸") if not self._updating else None)
             unit.editingDone.connect(self.store.finish_edit)
             self._bind(unit, "node", path, "unit")
         self._add(self._row([x, y, w, h], spacing=5))
         if embedded_parent:
-            self._hint("这是父长页的正文内容坐标系：X 从正文视口左边起，Y 从滚到顶部时的正文视口上边起；不是在屏幕画布上的坐标。W / H 仍为模块自身宽高，滚动时由父长页统一裁切。")
+            self._hint("这是父长页的正文内容坐标：X 从正文窗口左边起，Y 从滚到顶部时的正文窗口上边起；不是在屏幕画布上的坐标。W / H 是模块自身宽高。可在画布上方「整页布局」中查看并拖动视口外的模块。")
+        elif node.get("type") == "scroll":
+            self._hint("X / Y 是长页在屏幕画布上的摆放位置。W / H 是固定可见窗口的大小；内容总高和最大滚动距离会随文字、字号、内嵌模块自动计算，显示在画布上方的长页工作区。")
         else:
             self._hint("X / Y 为模块左上角到画布左上角的距离；W / H 为宽高，单位 px。")
         self._add(make_field("旋转角度（正数顺时针）", self._number("node", "rotation", -360, 360, 1, 0, "", "°"), self.content))

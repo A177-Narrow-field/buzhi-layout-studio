@@ -346,6 +346,49 @@ class MainWindow(QMainWindow):
         self.stage_zoom_widgets = [sep, zoom_out, self.zoom_label, zoom_in, fit_button]
         layout.addWidget(toolbar)
 
+        # v1.9.0 长页工作区：整页布局与滚动预览是两个明确模式；数值始终来自同一份布局度量。
+        self.long_page_bar = QFrame(stage_col)
+        self.long_page_bar.setObjectName("longPageBar")
+        self.long_page_bar.setStyleSheet(
+            "QFrame#longPageBar { background: #101c23; border-top: 1px solid #223b42; border-bottom: 1px solid #223b42; }"
+            "QPushButton#longModeButton { color: #b5ced0; background: #162731; border: 1px solid #2a444d; border-radius: 5px; padding: 4px 10px; font-weight: 600; }"
+            "QPushButton#longModeButton:hover { color: #ecfffa; border-color: #4e9f90; }"
+            "QPushButton#longModeButton:checked { color: #06251c; background: #74e2bd; border-color: #8cefd0; }"
+            "QPushButton#longModeButton:disabled { color: #566a72; background: #142027; border-color: #233238; }"
+            "QLabel#longPageTitle { color: #e2f3ef; font-weight: 700; }"
+            "QLabel#longPageMetric { color: #adc6c9; }")
+        self.long_page_bar.setFixedHeight(43)
+        lp = QHBoxLayout(self.long_page_bar)
+        lp.setContentsMargins(12, 4, 12, 4)
+        lp.setSpacing(10)
+        self.long_page_title = QLabel("长页工作区", self.long_page_bar)
+        self.long_page_title.setObjectName("longPageTitle")
+        lp.addWidget(self.long_page_title)
+        self.long_layout_button = QPushButton("整页布局", self.long_page_bar)
+        self.long_preview_button = QPushButton("滚动预览", self.long_page_bar)
+        for btn in (self.long_layout_button, self.long_preview_button):
+            btn.setObjectName("longModeButton")
+            btn.setCheckable(True)
+            btn.setAutoExclusive(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            lp.addWidget(btn)
+        self.long_layout_button.setToolTip("显示从页顶到内容底部的全部内容，可选中并布置视口外的文字和模块；不改长页尺寸，不移动页面。")
+        self.long_preview_button.setToolTip("只看固定可见窗口。滚轮或拖右侧滑块改变预览位置，不移动任何内容、不改长度。")
+        self.long_layout_button.clicked.connect(lambda checked=False: self._set_long_page_layout(True))
+        self.long_preview_button.clicked.connect(lambda checked=False: self._set_long_page_layout(False))
+        lp.addSpacing(3)
+        self.long_size_label = QLabel("", self.long_page_bar)
+        self.long_content_label = QLabel("", self.long_page_bar)
+        self.long_range_label = QLabel("", self.long_page_bar)
+        self.long_position_label = QLabel("", self.long_page_bar)
+        for lab in (self.long_size_label, self.long_content_label, self.long_range_label, self.long_position_label):
+            lab.setObjectName("longPageMetric")
+            lp.addWidget(lab)
+        self.long_position_label.setStyleSheet("color: #8cefd0; font-weight: 700;")
+        lp.addStretch(1)
+        layout.addWidget(self.long_page_bar)
+
         self.canvas = CanvasView(self.store, stage_col)
         self.canvas.zoomChanged.connect(lambda z: self.zoom_label.setText(f"{round(z * 100)}%"))
         self.canvas.toastRequested.connect(self.show_toast)
@@ -400,20 +443,6 @@ class MainWindow(QMainWindow):
             app.installEventFilter(self)
 
     def eventFilter(self, watched, event) -> bool:
-        # 临时硬件诊断：若滚轮在画布范围内却送给别的控件，记下实际接收者；定位后移除。
-        if event.type() == QEvent.Type.Wheel and isinstance(watched, QWidget) and watched is not self.canvas:
-            try:
-                point = self.canvas.mapFromGlobal(event.globalPosition().toPoint())
-                if self.canvas.isVisible() and self.canvas.rect().contains(point):
-                    under = QApplication.widgetAt(event.globalPosition().toPoint())
-                    angle, pixel = event.angleDelta(), event.pixelDelta()
-                    self.storage.log(
-                        "滚轮诊断-路由: " + f"canvasPoint=({point.x()},{point.y()}) watched={type(watched).__name__}/{watched.objectName()} "
-                        + f"under={type(under).__name__ if under else None}/{under.objectName() if under else None} "
-                        + f"angle=({angle.x()},{angle.y()}) pixel=({pixel.x()},{pixel.y()}) inverted={event.inverted()} "
-                        + f"mods={int(event.modifiers().value)} active={self.isActiveWindow()} popup={bool(QApplication.activePopupWidget())}")
-            except Exception:
-                pass
         if (event.type() == QEvent.Type.KeyPress and isinstance(watched, QWidget)
                 and watched.window() is self and self.isActiveWindow()
                 and QApplication.activeModalWidget() is None):
@@ -481,6 +510,7 @@ class MainWindow(QMainWindow):
             self._update_save_status()
             self._update_history_buttons()
             self._update_status_left()
+            self._update_long_page_bar()
             return
         if reason in ("property", "geometry", "structure", "name", "meta-name", "layer", "restore", "all"):
             if self.store.dirty:
@@ -491,11 +521,13 @@ class MainWindow(QMainWindow):
         self._update_ratio_button()
         self._update_save_status()
         self._update_history_buttons()
+        self._update_long_page_bar()
 
     def _on_selection_changed(self) -> None:
         self.templates_panel.set_selection_count(len(self.store.selection))
         self._update_status_left()
         self._update_history_buttons()
+        self._update_long_page_bar()
 
     def _on_title_edited(self, text: str) -> None:
         self.store.live_edit(lambda doc: doc["meta"].__setitem__("name", text),
@@ -531,6 +563,84 @@ class MainWindow(QMainWindow):
                 self.status_left.setText(f'已选：{scope}{node["name"]} · {f["width"]:g} × {f["height"]:g}{extra}')
         else:
             self.status_left.setText(f"已选 {len(ids)} 项 · 可整体移动 / 对齐 / 存为模板")
+
+    def _long_page_context(self):
+        """当前选中的长页或它唯一的内嵌子模块所属长页；其它选择不显示长页工作区。"""
+        if len(self.store.selection) != 1:
+            return None
+        node = self.store.node(self.store.selection[0])
+        if node is None:
+            return None
+        if node.get("type") == "scroll" and not node.get("parentId"):
+            return node
+        parent = self.store.node(M.node_parent_id(node)) if M.node_parent_id(node) else None
+        return parent if parent is not None and parent.get("type") == "scroll" else None
+
+    def _update_long_page_bar(self) -> None:
+        if not hasattr(self, "long_page_bar") or not hasattr(self, "canvas"):
+            return
+        page = self._long_page_context()
+        if page is None or self.preview_on:
+            if page is None and self.canvas.scroll_edit_id:
+                self.canvas.set_scroll_edit_mode(None)
+            self.long_page_bar.setVisible(not self.preview_on)
+            self.long_layout_button.setVisible(False)
+            self.long_preview_button.setVisible(False)
+            self.long_content_label.setVisible(False)
+            self.long_range_label.setVisible(False)
+            self.long_position_label.setVisible(False)
+            if page is None:
+                self.long_size_label.setText("选中长页或它的内嵌模块后，可在这里切换整页布局 / 滚动预览，并查看窗口、内容长度与滚动位置。")
+                self.long_size_label.setStyleSheet("color: #91a9ad;")
+                self.long_page_bar.setToolTip("长页工作区：整页布局用于摆放全部内容，滚动预览用于查看固定窗口内的滚动。")
+            return
+        # 条带始终占固定高度：选中/取消长页不会让画布突然缩放、位移或换原点。
+        self.long_page_bar.setVisible(True)
+        self.long_layout_button.setVisible(True)
+        self.long_preview_button.setVisible(True)
+        for lab in (self.long_content_label, self.long_range_label, self.long_position_label):
+            lab.setVisible(True)
+        self.long_size_label.setStyleSheet("")
+        current = self.store.node(page["id"])
+        f = current["frame"]
+        bounds = DocumentRenderer.scroll_metrics(current["props"], QRectF(0, 0, f["width"], f["height"]),
+                                                 M.scroll_children(self.store.doc, page["id"]))
+        body_h = float(bounds["body"].height())
+        content_h = body_h + float(bounds["auto_max_scroll"])
+        fmt = lambda v: f"{round(float(v), 2):g}"
+        self.long_size_label.setText(f"窗口 {fmt(f['width'])}×{fmt(f['height'])}")
+        self.long_content_label.setText(f"内容 {fmt(content_h)}px")
+        self.long_range_label.setText(f"可滚 {fmt(bounds['auto_max_scroll'])}px")
+        self.long_position_label.setText(f"位置 {fmt(bounds['offset'])}/{fmt(bounds['max_scroll'])}")
+        supported = self.canvas.scroll_edit_supported(current)
+        if self.canvas.scroll_edit_id and (not supported or self.canvas.scroll_edit_id != current["id"]):
+            self.canvas.set_scroll_edit_mode(None)
+        layout_active = self.canvas.scroll_edit_id == current["id"]
+        self.long_layout_button.setEnabled(supported)
+        self.long_layout_button.setChecked(layout_active)
+        self.long_preview_button.setChecked(not layout_active)
+        self.long_layout_button.setToolTip(
+            "整页布局需要长页不旋转。请先把外层长页的旋转角度设为 0°；滚动预览不受影响。" if not supported
+            else "显示从页顶到内容底部的全部内容，可选中并布置视口外的文字和模块；不改长页尺寸，不移动页面。")
+        self.long_page_bar.setToolTip(
+            f"整页：完整内容高 {fmt(content_h)}px（滚到顶部时正文起点到最下方内容）。\n"
+            f"固定可见窗口 {fmt(f['width'])} × {fmt(f['height'])}px；预览最多滚动 {fmt(bounds['auto_max_scroll'])}px。\n"
+            "整页布局不会改动任何布局数据；在两种模式间切换也不会产生撤销步骤。")
+
+    def _set_long_page_layout(self, enabled: bool) -> None:
+        page = self._long_page_context()
+        if page is None or self.preview_on:
+            return
+        if enabled:
+            if not self.canvas.scroll_edit_supported(self.store.node(page["id"])):
+                self.show_toast("请先把外层长页的旋转角度设为 0°，再进入整页布局；滚动预览仍可使用。", 4200)
+                self._update_long_page_bar()
+                return
+            self.canvas.set_scroll_edit_mode(page["id"])
+        else:
+            self.canvas.set_scroll_edit_mode(None)
+        self._update_long_page_bar()
+        self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _update_save_status(self) -> None:
         status = self.store.save_status
@@ -710,6 +820,8 @@ class MainWindow(QMainWindow):
         compact = self.width() < 1280
         if hasattr(self, "stage_hint"):
             self.stage_hint.setVisible(not compact)
+        if hasattr(self, "long_page_title"):
+            self.long_page_title.setVisible(not compact)
         # 很小窗口时隐藏文字装饰和缩放按钮组（滚轮 / Ctrl+加减 / Ctrl+0仍可用），
         # 把空间留给比例、导入图片、自定义背景、网格吸附，避免新增入口把原控件挤到裁切。
         if hasattr(self, "stage_zoom_widgets"):
@@ -860,6 +972,7 @@ class MainWindow(QMainWindow):
             self.preview_button.setText(" 预览")
             self.preview_button.setIcon(icons.icon("play", "#a7c4c6", 17))
             self.preview_button.setToolTip("隐藏编辑界面，只看画布（Esc 退出）")
+        self._update_long_page_bar()
         QTimer.singleShot(0, self.canvas.fit_to_view)
 
     def _handle_escape(self) -> None:

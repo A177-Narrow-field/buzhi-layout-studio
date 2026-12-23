@@ -526,11 +526,11 @@ class GuiV164Tests(unittest.TestCase):
         side.setCurrentIndex(side.findData("left"))
         self.pump(4)
         self.assertEqual(self.win.store.node(scroll["id"])["props"]["scrollbarSide"], "left")
-        # v1.6.6：精简长页不再铺开字号/偏移/显示/滚动位置；只留内容与所在侧、宽度。
+        # v1.9.0：精简直接给出字体、字号、行高和内边距；高级滚动条偏移、显示开关、滚动位置仍在完整模式。
         simple_paths = {b["path"] for b in self.win.inspector.bindings if b["scope"] == "node"}
-        self.assertIn("props.scrollbarSide", simple_paths)
-        self.assertIn("props.scrollbarWidth", simple_paths)
-        for advanced in ("props.scrollbarOffsetX", "props.scrollbarOffsetY", "props.titleSize", "props.fontSize", "props.scrollY", "props.showScrollbar"):
+        for path in ("props.scrollbarSide", "props.scrollbarWidth", "props.fontFamily", "props.fontSize", "props.titleSize", "props.backgroundOpacity"):
+            self.assertIn(path, simple_paths)
+        for advanced in ("props.scrollbarOffsetX", "props.scrollbarOffsetY", "props.scrollY", "props.showScrollbar"):
             self.assertNotIn(advanced, simple_paths)
         self.assertFalse(any(b.text() == "回到长页顶部" for b in self.win.inspector.content.findChildren(QPushButton)))
         self.win.inspector.set_mode("full")
