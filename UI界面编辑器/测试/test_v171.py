@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v1.7.1：长页仅选中时滚轮滚动；四角对角长方形旋转热区；缩小的旋转光标。"""
+"""v1.7.1 滚动与旋转热区；v1.9.1 改为悬停的任意长页直接滚，不再要求先选中。"""
 from __future__ import annotations
 
 import math
@@ -64,12 +64,14 @@ class GuiV171Tests(unittest.TestCase):
         QApplication.sendEvent(canvas, event)
         self.pump(4)
 
-    def test_wheel_scrolls_only_hovered_selected_long_page_or_parent_of_selected_child(self):
+    def test_wheel_scrolls_any_hovered_long_page_without_selection_and_never_other_pages(self):
         a, b = MOD.build_item("base_scroll")[0], MOD.build_item("base_scroll")[0]
         a["frame"].update({"x": 180, "y": 170})
         b["frame"].update({"x": 700, "y": 170})
         a["props"]["scrollY"] = 0
         b["props"]["scrollY"] = 0
+        for page in (a, b):
+            page["props"]["content"] = "\n".join(f"滚轮线性测试第 {i} 行" for i in range(60))
         child = MOD.build_item("base_button")[0]
         child.update({"parentId": a["id"], "name": "长页内按钮"})
         child["frame"].update({"x": 44, "y": 94, "width": 156, "height": 44})
@@ -77,44 +79,48 @@ class GuiV171Tests(unittest.TestCase):
         canvas = self.win.canvas
         a_mid = (a["frame"]["x"] + a["frame"]["width"] / 2, a["frame"]["y"] + a["frame"]["height"] / 2)
         b_mid = (b["frame"]["x"] + b["frame"]["width"] / 2, b["frame"]["y"] + b["frame"]["height"] / 2)
-        # 1) 完全未选择：鼠标扫过长页只能走原画布缩放，不改 scrollY。
+        # 1) 完全未选择：悬停 A 就按屏幕像素滚 A，不缩放、不改 B、不凭空写历史。
         z0 = canvas.zoom
         self.wheel_doc(a_mid, -120)
-        self.assertEqual((self.win.store.node(a["id"])["props"]["scrollY"], self.win.store.node(b["id"])["props"]["scrollY"]), (0, 0))
-        self.assertLess(canvas.zoom, z0)
+        a_scroll = self.win.store.node(a["id"])["props"]["scrollY"]
+        self.assertAlmostEqual(a_scroll, 120.0 / z0, places=2)
+        self.assertEqual(self.win.store.node(b["id"])["props"]["scrollY"], 0)
+        self.assertEqual(canvas.zoom, z0)
         self.assertEqual(self.win.store.past, [])
-        # 2) 只选中另一张长页，悬停在 A 上：A、B 都不能被误滚，仍只缩放。
+        # 2) 只选中另一张长页，悬停在 A 上：仍只滚指针下的 A，不误改选中的 B 或缩放。
         self.win.store.set_selection([b["id"]])
         self.pump(3)
         z1 = canvas.zoom
         self.wheel_doc(a_mid, -120)
-        self.assertEqual((self.win.store.node(a["id"])["props"]["scrollY"], self.win.store.node(b["id"])["props"]["scrollY"]), (0, 0))
-        self.assertLess(canvas.zoom, z1)
-        # 3) 悬停已选中的 B：只滚 B，不缩放、不动 A。
+        a_after_b_select = self.win.store.node(a["id"])["props"]["scrollY"]
+        self.assertAlmostEqual(a_after_b_select, a_scroll + 120.0 / z1, places=2)
+        self.assertEqual(self.win.store.node(b["id"])["props"]["scrollY"], 0)
+        self.assertEqual(canvas.zoom, z1)
+        # 3) 悬停 B：只滚 B，不缩放、不动 A。
         self.pump(4)
         z2 = canvas.zoom
         self.wheel_doc(b_mid, -120)
         b_scroll = self.win.store.node(b["id"])["props"]["scrollY"]
-        self.assertGreater(b_scroll, 0)
-        self.assertEqual(self.win.store.node(a["id"])["props"]["scrollY"], 0)
+        self.assertAlmostEqual(b_scroll, 120.0 / z2, places=2)
+        self.assertEqual(self.win.store.node(a["id"])["props"]["scrollY"], a_after_b_select)
         self.assertEqual(canvas.zoom, z2)
         self.win.store.finish_edit()
-        # 4) 选中的是 A 的内嵌子模块：仍算在 A 里操作，悬停 A 可直接滚父页，不必先点回长页。
+        # 4) 选中的是 A 的内嵌子模块：父页仍可直接滚；改选不会清空或替换该父页的 scrollY。
         self.win.store.set_selection([child["id"]])
         self.pump(3)
         z3 = canvas.zoom
         self.wheel_doc(a_mid, -120)
         a_after_child = self.win.store.node(a["id"])["props"]["scrollY"]
-        self.assertGreater(a_after_child, 0)
+        self.assertAlmostEqual(a_after_child, a_after_b_select + 120.0 / z3, places=2)
         self.assertEqual(self.win.store.node(b["id"])["props"]["scrollY"], b_scroll)
         self.assertEqual(canvas.zoom, z3)
-        # 5) 选中 A 本身：悬停内嵌按钮或页内任意处均可继续滚 A，不缩放，不改已选以外的 B。
+        # 5) 选中 A 本身：悬停页内仍线性滚动 A，不改选中的 B 以外的页面，不缩放。
         self.win.store.set_selection([a["id"]])
         self.pump(3)
         b_before = self.win.store.node(b["id"])["props"]["scrollY"]
         z4 = canvas.zoom
         self.wheel_doc(a_mid, -120)
-        self.assertGreater(self.win.store.node(a["id"])["props"]["scrollY"], a_after_child)
+        self.assertAlmostEqual(self.win.store.node(a["id"])["props"]["scrollY"], a_after_child + 120.0 / z4, places=2)
         self.assertEqual(self.win.store.node(b["id"])["props"]["scrollY"], b_before)
         self.assertEqual(canvas.zoom, z4)
 

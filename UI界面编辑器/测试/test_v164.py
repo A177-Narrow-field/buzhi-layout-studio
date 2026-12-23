@@ -476,27 +476,30 @@ class GuiV164Tests(unittest.TestCase):
         self.assertEqual(len(self.win.store.past), history_before + 1)
         self.assertIn("移动", self.win.store.past[-1]["label"])
 
-    def test_wheel_scrolls_selected_page_over_child_but_unselected_or_ctrl_only_zooms(self):
+    def test_wheel_scrolls_hovered_page_over_child_without_selection_while_ctrl_only_zooms(self):
         scroll, child, other = self.make_scroll_with_children(scroll_y=25)
+        scroll["props"]["content"] = "\n".join(f"滚轮线性测试第 {i} 行" for i in range(40))
         self.load_nodes([scroll, child, other])
         canvas = self.win.canvas
-        # 用子按钮中心：未选中长页时滚轮不能误滚，只按原画布缩放习惯操作。
+        # 用子按钮中心：v1.9.1 悬停在长页内嵌模块上就滚父长页，不再要求先选中。
         point = canvas._child_widget_transform(child).map(QPointF(child["frame"]["width"] / 2, child["frame"]["height"] / 2))
         doc_point = canvas.widget_to_doc(point)
         unselected_zoom = canvas.zoom
         self.wheel((doc_point.x(), doc_point.y()), -120)
-        self.assertEqual(self.win.store.node(scroll["id"])["props"]["scrollY"], 25)
-        self.assertLess(canvas.zoom, unselected_zoom)  # 负 delta 未滚动时长页，只走普通画布缩小。
+        after_scroll = self.win.store.node(scroll["id"])["props"]["scrollY"]
+        self.assertAlmostEqual(after_scroll, 25 + 120.0 / unselected_zoom, places=2)
+        self.assertEqual(canvas.zoom, unselected_zoom)
         self.assertEqual(len(self.win.store.past), 0)
-        # 只有选中长页本身后，悬停其内嵌子模块才滚父长页，并合并为一步撤销。
+        # 之后即使选中长页，也沿用同一套线性滚动，连续轮次合并为一步撤销。
         self.win.store.set_selection([scroll["id"]])
         self.pump(3)
         start_zoom = canvas.zoom
         self.wheel((doc_point.x(), doc_point.y()), -120)
-        after_scroll = self.win.store.node(scroll["id"])["props"]["scrollY"]
-        self.assertGreater(after_scroll, 25)
+        second_scroll = self.win.store.node(scroll["id"])["props"]["scrollY"]
+        self.assertGreater(second_scroll, after_scroll)
         self.assertEqual(canvas.zoom, start_zoom)
         self.assertEqual(len(self.win.store.past), 0)
+        after_scroll = second_scroll
         self.wheel((doc_point.x(), doc_point.y()), -120)
         self.assertGreater(self.win.store.node(scroll["id"])["props"]["scrollY"], after_scroll)
         self.win.store.finish_edit()

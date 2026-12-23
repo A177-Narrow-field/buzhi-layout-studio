@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v1.8.4：空白间隔很大的内嵌长页——滚轮逐段可达，灰条可拖动/点轨道快速穿过空白。"""
+"""v1.8.4 空白间隔长页；v1.9.1 滚轮线性直达，不再跳过空白，滚动条仍可拖动/点轨道。"""
 from __future__ import annotations
 
 import sys
@@ -108,28 +108,28 @@ class SparseScrollbarV184Tests(unittest.TestCase):
                 return True
         return False
 
-    def test_wheel_moves_through_sparse_blank_gap_in_both_directions_without_losing_selection_or_zoom(self):
+    def test_wheel_moves_sparse_page_linearly_without_skipping_blank_interval(self):
         page, top, bottom = self.load_sparse()
         _, m, _ = self.geometry(page)
         self.assertEqual((m["text_h"], m["max_scroll"], m["offset"]), (0, 490, 0))
         pointer = self.canvas.doc_to_widget(QPointF(280 + 170, 150 + 145))
         zoom = self.canvas.zoom
-        # 普通42px步长在这里会从顶部进度条直接落进全空区；滚轮自动跳到下一个真实模块，
-        # 不会再出现“画面一直空白、只剩滑块微动”的假卡住。手动拖滑块仍可停在任何位置。
-        self.assertFalse(self.children_visible(page, {**page["props"], "scrollY": 42}))
+        # v1.9.1：在 1.0 缩放下每格 angleDelta=120 就准确滚 120 内容像素，不吸附到模块。
+        # 即使中间一段是空白也按滚轮原样停在那里；要快速穿越空白可以拖滑块或点轨道。
+        self.assertFalse(self.children_visible(page, {**page["props"], "scrollY": 120}))
         self.wheel(pointer, -120)
-        first = self.geometry(page)[1]["offset"]
-        self.assertEqual(first, m["max_scroll"])
-        self.assertTrue(self.children_visible(page))
+        self.assertEqual(self.geometry(page)[1]["offset"], 120.0)
+        self.assertFalse(self.children_visible(page))
         self.assertEqual((self.canvas.zoom, self.win.store.selection), (zoom, [page["id"]]))
         self.wheel(pointer, -120)
-        self.assertEqual(self.geometry(page)[1]["offset"], m["max_scroll"])
+        self.assertEqual(self.geometry(page)[1]["offset"], 240.0)
         self.assertEqual((self.canvas.zoom, self.win.store.selection), (zoom, [page["id"]]))
-        # 从最底向上：普通42px会把底部滑块推到只剩贴边两条像素，同样视为“几乎全空”，
-        # 直接回到仍清楚可见的顶部进度条；不丢选择、不改成画布缩放。
+        # 向上严格退回同样的量，不跳到内容端点。
+        self.wheel(pointer, 120)
+        self.assertEqual(self.geometry(page)[1]["offset"], 120.0)
         self.wheel(pointer, 120)
         self.assertEqual(self.geometry(page)[1]["offset"], 0.0)
-        self.assertTrue(self.children_visible(page))
+        # 在顶部继续向上只停住，不越界也不改成画布缩放；选中和缩放都不变。
         self.wheel(pointer, 120)
         self.assertEqual(self.geometry(page)[1]["offset"], 0.0)
         self.assertEqual((self.canvas.zoom, self.win.store.selection), (zoom, [page["id"]]))

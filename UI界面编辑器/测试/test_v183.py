@@ -219,6 +219,14 @@ class GuiV183Tests(unittest.TestCase):
         QApplication.sendEvent(canvas, event)
         self.pump(3)
 
+    def wheel_pixel_at(self, local, delta):
+        """高精度滚轮只报屏幕像素增量；用来验证小于一格的连续移动。"""
+        canvas = self.win.canvas
+        event = QWheelEvent(QPointF(local), QPointF(canvas.mapToGlobal(local.toPoint())), QPoint(0, delta), QPoint(),
+                            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate, False)
+        QApplication.sendEvent(canvas, event)
+        self.pump(3)
+
     def test_both_opacity_controls_exist_in_simple_and_full_and_edit_only_their_own_property(self):
         for kind in ("base_scroll", "mc_scroll"):
             with self.subTest(kind=kind):
@@ -329,33 +337,39 @@ class GuiV183Tests(unittest.TestCase):
         self.assertLess(dropped["frame"]["y"], 420)
         dropped_center = canvas._child_widget_transform(dropped).map(QPointF(100, 35)).toPoint()
         self.assertLessEqual(abs(dropped_center.y() - pointer_y), 3.0)
-        # 松手不弹回底边，也不因残留超限值吞滚轮。
+        # 松手不弹回底边。v1.9.1 的滚轮固定为“屏幕像素 / 画布缩放”的线性位移，
+        # 这里用小于一格的高精度 pixelDelta 验证暂存底部仍在，也验证没有旧的 42px 固定步长。
         self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], old_scroll, places=2)
-        zoom_before = canvas.zoom
-        self.wheel_at(point, 120)
-        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], old_scroll - 42, places=2)
-        self.assertEqual(canvas.zoom, zoom_before)
-        self.assertEqual(store.selection, [bottom["id"]])
-        moved_down = canvas._child_widget_transform(store.node(bottom["id"])).map(QPointF(100, 35)).toPoint()
-        self.assertAlmostEqual(moved_down.y() - dropped_center.y(), 42 * zoom, delta=1.2)
-        # 暂存的底部范围仍在：向下滚可回到旧底部；继续向上越过真实内容底部后自动收回。
-        self.wheel_at(point, -120)
-        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], old_scroll, places=2)
-        self.wheel_at(point, 120)
-        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], old_scroll - 42, places=2)
-        self.wheel_at(point, 120)
-        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], old_scroll - 84, places=2)
-        self.assertNotIn("scrollHold", store.node(page["id"])["props"])
-        # 再滚下去只能回到真实内容底部；临时保留的底部空间已经自然收回。
-        for _ in range(8):
-            self.wheel_at(point, -120)
         probe = copy.deepcopy(store.node(page["id"])["props"])
+        probe.pop("scrollHold", None)
         probe["scrollY"] = 0
         children = M.scroll_children(store.doc, page["id"])
         rect = QRectF(0, 0, page["frame"]["width"], page["frame"]["height"])
         actual_max = DocumentRenderer.scroll_metrics(probe, rect, children)["max_scroll"]
-        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], actual_max, places=2)
         self.assertLess(actual_max, old_scroll)
+        zoom_before = canvas.zoom
+        self.wheel_pixel_at(point, 16)
+        held_scroll = store.node(page["id"])["props"]["scrollY"]
+        self.assertAlmostEqual(held_scroll, old_scroll - 16.0 / zoom_before, places=2)
+        self.assertGreater(held_scroll, actual_max)
+        self.assertIn("scrollHold", store.node(page["id"])["props"])
+        self.assertEqual(canvas.zoom, zoom_before)
+        self.assertEqual(store.selection, [bottom["id"]])
+        moved_up = canvas._child_widget_transform(store.node(bottom["id"])).map(QPointF(100, 35)).toPoint()
+        self.assertAlmostEqual(moved_up.y() - dropped_center.y(), 16.0, delta=1.2)
+        # 向下同量滚回旧底部；暂存的底部范围仍在。
+        self.wheel_pixel_at(point, -16)
+        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], old_scroll, places=2)
+        # 继续向上越过真实内容底部后自动收回，之后向下只能回到真实内容末端。
+        for _ in range(24):
+            self.wheel_pixel_at(point, 16)
+            if store.node(page["id"])["props"]["scrollY"] <= actual_max:
+                break
+        self.assertLessEqual(store.node(page["id"])["props"]["scrollY"], actual_max)
+        self.assertNotIn("scrollHold", store.node(page["id"])["props"])
+        for _ in range(24):
+            self.wheel_pixel_at(point, -16)
+        self.assertAlmostEqual(store.node(page["id"])["props"]["scrollY"], actual_max, places=2)
         self.assertEqual(canvas.zoom, zoom_before)
         self.assertEqual(store.selection, [bottom["id"]])
         # 同一个底部锚定也覆盖缩放手柄：在真实底部向上收短底边，模块跟手且不瞬间弹回。

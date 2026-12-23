@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v1.8.1：选中长页内的子模块后，滚轮仍可直接滚动其父长页。"""
+"""v1.8.1 内嵌模块上的滚轮；v1.9.1 改为指针下长页直接滚，不再受选中状态影响。"""
 from __future__ import annotations
 
 import tempfile
@@ -63,12 +63,14 @@ class WheelContextV172Tests(unittest.TestCase):
         QApplication.sendEvent(canvas, event)
         self.pump(3)
 
-    def test_selected_child_scrolls_only_its_parent_even_when_pointer_is_over_child(self):
+    def test_wheel_scrolls_the_long_page_under_pointer_and_its_child_without_selection_gate(self):
         a, b = MOD.build_item("base_scroll")[0], MOD.build_item("base_scroll")[0]
         a["frame"].update({"x": 150, "y": 170})
         b["frame"].update({"x": 760, "y": 170})
         a["props"]["scrollY"] = 0
         b["props"]["scrollY"] = 0
+        for page in (a, b):
+            page["props"]["content"] = "\n".join(f"滚轮线性测试第 {i} 行" for i in range(40))
         child = MOD.build_item("base_shape")[0]
         child.update({"parentId": a["id"], "name": "长页内圆形"})
         child["frame"].update({"x": 80, "y": 80, "width": 130, "height": 130})
@@ -76,7 +78,7 @@ class WheelContextV172Tests(unittest.TestCase):
         unrelated["frame"].update({"x": 80, "y": 650})
         self.load([a, child, b, unrelated], [child["id"]])
         canvas, store = self.win.canvas, self.win.store
-        # 真正悬停在子模块上：父页滚动，不缩放，也不滚别的长页。
+        # 真正悬停在子模块上：父页按指针移动，不缩放，也不滚别的长页。
         local = canvas._child_widget_transform(store.node(child["id"])).map(QPointF(65, 65))
         zoom = canvas.zoom
         self.wheel_at(local, -120)
@@ -95,23 +97,29 @@ class WheelContextV172Tests(unittest.TestCase):
         self.wheel_at(mid, 120, Qt.KeyboardModifier.ControlModifier)
         self.assertGreater(canvas.zoom, zoom)
         self.assertEqual(store.node(a["id"])["props"]["scrollY"], before)
-        # 选中的是另一张长页时，悬停 A 不滚 A；悬停 B 只滚 B。
+        zoom = canvas.zoom
+        # 选中的是另一张长页时，悬停 A 也只滚指针下的 A，不滚 B、不改选、不缩放。
         store.set_selection([b["id"]])
         self.pump(3)
-        zoom = canvas.zoom
         self.wheel_at(mid, -120)
-        self.assertEqual(store.node(a["id"])["props"]["scrollY"], before)
-        self.assertLess(canvas.zoom, zoom)
+        self.assertGreater(store.node(a["id"])["props"]["scrollY"], before)
+        self.assertEqual(store.node(b["id"])["props"]["scrollY"], 0)
+        self.assertEqual(canvas.zoom, zoom)
+        self.assertEqual(store.selection, [b["id"]])
+        # 悬停 B 只滚 B，不碰 A。
+        a_before_b = store.node(a["id"])["props"]["scrollY"]
         b_mid = canvas.doc_to_widget(QPointF(760 + b["frame"]["width"] / 2, 170 + b["frame"]["height"] / 2))
         self.wheel_at(b_mid, -120)
         self.assertGreater(store.node(b["id"])["props"]["scrollY"], 0)
-        # 选中长页外的普通形状：在 A 上滚轮仍只缩放，不误滚。
+        self.assertEqual(store.node(a["id"])["props"]["scrollY"], a_before_b)
+        # 选中长页外的普通形状也不会给指针下的长页加回选中门槛。
         store.set_selection([unrelated["id"]])
         self.pump(3)
         zoom = canvas.zoom
         self.wheel_at(mid, -120)
-        self.assertEqual(store.node(a["id"])["props"]["scrollY"], before)
-        self.assertLess(canvas.zoom, zoom)
+        self.assertGreater(store.node(a["id"])["props"]["scrollY"], a_before_b)
+        self.assertEqual(canvas.zoom, zoom)
+        self.assertEqual(store.selection, [unrelated["id"]])
 
     def test_repeated_wheels_over_embedded_shape_reach_true_bottom_without_reselecting(self):
         page = MOD.build_item("base_scroll")[0]

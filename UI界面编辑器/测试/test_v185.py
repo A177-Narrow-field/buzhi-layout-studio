@@ -90,11 +90,12 @@ class PlatformWheelV185Tests(unittest.TestCase):
 
     def test_platform_routed_vertical_wheel_continues_in_both_directions(self):
         # 不再手工构造/直接 sendEvent 给 Canvas：走 QWindow 的真实命中和事件路由。
-        self.assertEqual(self.routed_wheel(), 394.0)
-        self.assertEqual(self.routed_wheel(), 436.0)
-        self.assertEqual(self.routed_wheel(), 478.0)
-        self.assertEqual(self.routed_wheel((0, 120)), 436.0)
-        self.assertEqual(self.routed_wheel((0, 120)), 394.0)
+        # v1.9.1：1.0 缩放时每格 120 角度单位就是 120 屏幕/内容像素，线性不吸附。
+        self.assertEqual(self.routed_wheel(), 120.0)
+        self.assertEqual(self.routed_wheel(), 240.0)
+        self.assertEqual(self.routed_wheel(), 360.0)
+        self.assertEqual(self.routed_wheel((0, 120)), 240.0)
+        self.assertEqual(self.routed_wheel((0, 120)), 120.0)
         self.assertEqual(self.routed_wheel((0, 120)), 0.0)
         self.assertEqual(self.win.store.selection, [self.page["id"]])
         self.assertEqual(self.canvas.zoom, 1.0)
@@ -113,14 +114,13 @@ class PlatformWheelV185Tests(unittest.TestCase):
         return self.win.store.node(self.page["id"])["props"]["scrollY"]
 
     def test_wheel_reported_only_on_x_axis_still_scrolls_the_page(self):
-        self.assertEqual(self.x_axis_wheel(angle=(-120, 0)), 394.0)
+        self.assertEqual(self.x_axis_wheel(angle=(-120, 0)), 120.0)
         self.assertEqual(self.win.store.selection, [self.page["id"]])
         self.assertEqual(self.canvas.zoom, 1.0)
         self.assertEqual(self.x_axis_wheel(angle=(120, 0)), 0.0)
-        # 高精度触摸板/滚轮可能是不到一格的小增量；连续几次也必须走出空白，而不是原地卡住。
+        # 高精度触摸板/滚轮不到一格的屏幕像素也逐个累加，不再吸附或按固定42px走。
         moved = [self.x_axis_wheel(pixel=(-15, 0)) for _ in range(4)]
-        self.assertTrue(all(b > a for a, b in zip([0.0] + moved, moved)))
-        self.assertEqual(moved[-1], 394.0)
+        self.assertEqual(moved, [15.0, 30.0, 45.0, 60.0])
         self.assertEqual(self.x_axis_wheel(angle=(120, 0)), 0.0)
         self.assertEqual(self.canvas.zoom, 1.0)
 

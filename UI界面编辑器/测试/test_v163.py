@@ -381,26 +381,21 @@ class GuiV163Tests(unittest.TestCase):
         QApplication.sendEvent(canvas, event)
         self.pump(3)
 
-    def test_wheel_scrolls_only_selected_long_page_while_unselected_or_outside_still_zooms(self):
+    def test_wheel_scrolls_hovered_long_page_without_selection_and_outside_still_zooms(self):
         node = MOD.build_item("base_scroll")[0]
         node["frame"].update({"x": 300, "y": 180})
-        self.load_nodes([node])  # 未选中任何模块：鼠标扫过长页不能误滚。
+        node["props"]["content"] = "\n".join(f"滚轮线性测试第 {i} 行" for i in range(40))
+        self.load_nodes([node])  # v1.9.1：不必先选中，滚轮看指针；空白画布仍是缩放。
         canvas = self.win.canvas
         start_zoom = canvas.zoom
         history = len(self.win.store.past)
         self.wheel((360, 230), -120)
-        self.assertEqual(self.win.store.node(node["id"])["props"]["scrollY"], 0)
-        self.assertLess(canvas.zoom, start_zoom)  # 负 delta 落回普通画布缩放（缩小），而不是滚动。
-        self.assertEqual(len(self.win.store.past), history)
-        # 选中长页后：滚轮滚动自身且不缩放；同一段连续滚轮合并为一步撤销。
-        self.win.store.set_selection([node["id"]])
-        self.pump(3)
-        zoom_selected = canvas.zoom
-        self.wheel((360, 230), -120)
         first = self.win.store.node(node["id"])["props"]["scrollY"]
-        self.assertGreater(first, 0)
-        self.assertEqual(canvas.zoom, zoom_selected)
+        self.assertAlmostEqual(first, 120.0 / canvas.zoom, places=2)
+        self.assertEqual(canvas.zoom, start_zoom)
         self.assertEqual(len(self.win.store.past), history)
+        # 同一段连续滚轮合并为一步撤销；每格仍按当前缩放的 120 屏幕像素换算。
+        zoom_selected = canvas.zoom
         self.wheel((360, 230), -120)
         second = self.win.store.node(node["id"])["props"]["scrollY"]
         self.assertGreater(second, first)
