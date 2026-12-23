@@ -799,8 +799,9 @@ class Inspector(QWidget):
         f = node["frame"]
         units = []
         embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
+        x_max = M.embedded_x_bounds(embedded_parent, f["width"])[1] if embedded_parent is not None else 100000
         for prefix, key, minimum, maximum, tip in (
-            ("X", "x", -100000, 100000, "X：模块左边缘相对父长页正文内容起点的距离（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
+            ("X", "x", 0 if embedded_parent else -100000, x_max, "X：模块左边缘相对父长页正文内容起点的距离，范围由正文左右边界决定（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
             ("Y", "y", 0 if embedded_parent else -100000, 100000, "Y：模块上边缘相对父长页正文内容起点的距离，最小为 0（不能放到正文顶部之外）；随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
             ("W", "width", 8, 20000, "W：模块宽度（设计像素）"),
             ("H", "height", 8, 20000, "H：模块高度（设计像素）"),
@@ -1167,11 +1168,12 @@ class Inspector(QWidget):
     def _build_geometry(self, node: dict) -> None:
         f = node["frame"]
         embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
-        x = UnitInput("X", f["x"], -100000, 100000, 1, 0, parent=self.content)
+        x_max = M.embedded_x_bounds(embedded_parent, f["width"])[1] if embedded_parent is not None else 100000
+        x = UnitInput("X", f["x"], 0 if embedded_parent else -100000, x_max, 1, 0, parent=self.content)
         y = UnitInput("Y", f["y"], 0 if embedded_parent else -100000, 100000, 1, 0, parent=self.content)
         w = UnitInput("W", f["width"], 8, 20000, 1, 0, parent=self.content)
         h = UnitInput("H", f["height"], 8, 20000, 1, 0, parent=self.content)
-        for unit, path, tip in ((x, "frame.x", "X：模块左边缘相对父长页正文内容起点的距离（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
+        for unit, path, tip in ((x, "frame.x", "X：模块左边缘相对父长页正文内容起点的距离，范围由正文左右边界决定（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
                                 (y, "frame.y", "Y：模块上边缘相对父长页正文内容起点的距离，最小为 0（不能放到正文顶部之外）；随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
                                 (w, "frame.width", "W：模块宽度（设计像素）"),
                                 (h, "frame.height", "H：模块高度（设计像素）")):

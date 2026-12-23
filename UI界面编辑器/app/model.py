@@ -345,10 +345,13 @@ def normalise_document(raw) -> dict:
         if parent_id is not None:
             if by_id.get(parent_id, {}).get("type") != "scroll" or by_id[parent_id]["id"] == node["id"]:
                 node.pop("parentId", None)
-            elif float(node["frame"]["y"]) < 0:
+            else:
                 # v1.6.8：旧稿若把内嵌模块拖到正文顶部之外（Y<0），滚动到顶也抓不到它。
                 # 载入/规范化时移回 Y=0 即可重新拿到；顶层模块的负坐标语义不变。
-                node["frame"]["y"] = 0.0
+                node["frame"]["y"] = max(0.0, float(node["frame"]["y"]))
+                # v1.6.9：横向没有滚动，旧稿 X 越出正文左右边也需收回可达范围。
+                x_min, x_max = embedded_x_bounds(by_id[parent_id], node["frame"]["width"])
+                node["frame"]["x"] = max(x_min, min(x_max, float(node["frame"]["x"])))
     return {
         "format": C.FORMAT,
         "version": C.FORMAT_VERSION,
@@ -513,6 +516,40 @@ def scroll_children(doc: dict, parent_id: str, *, visible_only: bool = False) ->
             if node_parent_id(node) == parent_id and (not visible_only or node.get("visible", True))]
 
 
+def scroll_text_column(props: dict, width, height) -> tuple[float, float]:
+    """v1.6.9：长页正文文字列的局部左缘与净宽（与 painting.scroll_metrics 同一公式）。
+
+    仅依赖 props/尺寸，供不加载 Qt 的模型校验和画布内嵌模块横向边界共用。
+    """
+    w, h = max(1.0, float(width)), max(1.0, float(height))
+    pad = max(0.0, min(float(props.get("contentPadding", 16) or 0), min(w, h) / 2 - 1))
+    if not bool(props.get("showScrollbar", True)):
+        return pad, max(1.0, w - pad * 2)
+    gap = max(0.0, float(props.get("scrollbarGap", 8) or 0))
+    bar_w = max(2.0, float(props.get("scrollbarWidth", 8) or 8))
+    bar_w = max(2.0, min(bar_w, max(2.0, w - pad * 2 - gap - 12.0)))
+    side = props.get("scrollbarSide", "right") if props.get("scrollbarSide", "right") in ("left", "right") else "right"
+    offset_x = float(props.get("scrollbarOffsetX", 0) or 0)
+    base_x = (pad + offset_x) if side == "left" else (w - pad - bar_w + offset_x)
+    track_x = max(0.0, min(w - bar_w, base_x))
+    left_w = max(0.0, min(w - pad, track_x - gap) - pad)
+    right_start = max(pad, track_x + bar_w + gap)
+    right_w = max(0.0, w - pad - right_start)
+    use_right = right_w > left_w or (abs(right_w - left_w) < 0.001 and side == "left")
+    return (right_start, max(1.0, right_w)) if use_right else (pad, max(1.0, left_w))
+
+
+def embedded_x_bounds(parent: dict, child_width) -> tuple[float, float]:
+    """内嵌模块 frame.x 的可达范围：整个模块框必须留在父长页正文横向视口内。
+
+    横向没有滚动条可补救，越左/右后即抓不回来；宽度超过正文时至少固定 x=0 保留可见部分。
+    与 Y 一样使用未旋转 frame 坐标；旋转/裁切仍由父长页处理。
+    """
+    f = parent["frame"]
+    _, body_w = scroll_text_column(parent["props"], f["width"], f["height"])
+    return 0.0, max(0.0, body_w - max(1.0, float(child_width)))
+
+
 def subtree_ids(doc: dict, ids) -> list[str]:
     """所选节点及其内嵌子模块；删除/复制长页时不能丢下孤儿。"""
     wanted = set(ids)
@@ -559,10 +596,15 @@ def nudge_nodes(doc: dict, ids, dx: float, dy: float) -> None:
     wanted = set(ids)
     for node in doc["nodes"]:
         if node["id"] in wanted and not node.get("locked", False):
-            node["frame"]["x"] = clean_number(node["frame"]["x"] + dx, -100000, 100000)
+            x = clean_number(node["frame"]["x"] + dx, -100000, 100000)
             y = clean_number(node["frame"]["y"] + dy, -100000, 100000)
-            # v1.6.8：内嵌模块的方向键微调同样不能钻出正文顶部。
-            node["frame"]["y"] = max(0.0, y) if node.get("parentId") else y
+            parent = get_node(doc, node_parent_id(node) or "")
+            if parent is not None:
+                # v1.6.8/1.6.9：方向键微调也不能钻出正文顶部或左右视口。
+                x_min, x_max = embedded_x_bounds(parent, node["frame"]["width"])
+                x = max(x_min, min(x_max, x))
+                y = max(0.0, y)
+            node["frame"]["x"], node["frame"]["y"] = x, y
 
 
 def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:

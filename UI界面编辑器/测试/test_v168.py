@@ -33,12 +33,13 @@ class EmbeddedTopBoundaryV168Tests(unittest.TestCase):
         doc = M.normalise_document(raw)
         got_child = M.get_node(doc, child["id"])
         got_top = M.get_node(doc, top["id"])
-        self.assertEqual((got_child["frame"]["x"], got_child["frame"]["y"]), (-25, 0))
+        # v1.6.9：向左越界的旧内嵌模块也一并恢复，X=-25 收到正文左沿0。
+        self.assertEqual((got_child["frame"]["x"], got_child["frame"]["y"]), (0, 0))
         self.assertEqual(got_child["parentId"], scroll["id"])
         self.assertEqual((got_top["frame"]["x"], got_top["frame"]["y"]), (-40, -120))
         # 方向键向上：内嵌模块停在0；顶层模块仍可自由移动到负坐标。
         M.nudge_nodes(doc, [child["id"], top["id"]], -2, -10)
-        self.assertEqual((got_child["frame"]["x"], got_child["frame"]["y"]), (-27, 0))
+        self.assertEqual((got_child["frame"]["x"], got_child["frame"]["y"]), (0, 0))
         self.assertEqual((got_top["frame"]["x"], got_top["frame"]["y"]), (-42, -130))
 
 

@@ -1059,11 +1059,16 @@ class CanvasView(QWidget):
                 node = M.get_node(doc, node_id)
                 if node is None:
                     continue
-                node["frame"]["x"] = M.clean_number(initial["x"] + dx, -100000, 100000)
+                x = M.clean_number(initial["x"] + dx, -100000, 100000)
                 y = M.clean_number(initial["y"] + dy, -100000, 100000)
-                # v1.6.8：内嵌模块不能越过正文顶部；scrollY 最小为 0，放到负 Y 就再也
-                # 滚不到/抓不回来。拖到上沿只停住，仍可继续向下移动。
-                node["frame"]["y"] = max(0.0, y) if node.get("parentId") else y
+                node_parent = self._parent_of(node)
+                if node_parent is not None:
+                    # v1.6.8/1.6.9：上沿不能越过滚动顶部；左右也不能移出正文视口
+                    #（横向没有滚动，跑出去就再也抓不回来）。撞边只停住，反向仍可拖回。
+                    x_min, x_max = M.embedded_x_bounds(node_parent, node["frame"]["width"])
+                    x = max(x_min, min(x_max, x))
+                    y = max(0.0, y)
+                node["frame"]["x"], node["frame"]["y"] = x, y
 
         changed = self.store.live_edit(apply, reason="geometry")
         if changed:
@@ -1117,10 +1122,14 @@ class CanvasView(QWidget):
             def apply_rotated(doc):
                 target = M.get_node(doc, drag["node_id"])
                 if target is not None:
-                    target["frame"]["x"] = M.clean_number(cx - nw / 2, -100000, 100000)
+                    x = M.clean_number(cx - nw / 2, -100000, 100000)
                     y = M.clean_number(cy - nh / 2, -100000, 100000)
-                    # v1.6.8：拉伸/缩放的内嵌模块同样不能越出正文顶部到不可达处。
-                    target["frame"]["y"] = max(0.0, y) if parent is not None else y
+                    # v1.6.8/1.6.9：拉伸/缩放的内嵌模块同样不能越出正文顶部/左右到不可达处。
+                    if parent is not None:
+                        x_min, x_max = M.embedded_x_bounds(parent, nw)
+                        x = max(x_min, min(x_max, x))
+                        y = max(0.0, y)
+                    target["frame"]["x"], target["frame"]["y"] = x, y
                     target["frame"]["width"] = M.clean_number(nw, MIN_SIZE, 20000)
                     target["frame"]["height"] = M.clean_number(nh, MIN_SIZE, 20000)
 
@@ -1205,9 +1214,13 @@ class CanvasView(QWidget):
         def apply(doc):
             target = M.get_node(doc, drag["node_id"])
             if target is not None:
-                target["frame"]["x"] = M.clean_number(x, -100000, 100000)
+                x_value = M.clean_number(x, -100000, 100000)
                 y_value = M.clean_number(y, -100000, 100000)
-                target["frame"]["y"] = max(0.0, y_value) if parent is not None else y_value
+                if parent is not None:
+                    x_min, x_max = M.embedded_x_bounds(parent, w)
+                    x_value = max(x_min, min(x_max, x_value))
+                    y_value = max(0.0, y_value)
+                target["frame"]["x"], target["frame"]["y"] = x_value, y_value
                 target["frame"]["width"] = M.clean_number(max(MIN_SIZE, w), MIN_SIZE, 20000)
                 target["frame"]["height"] = M.clean_number(max(MIN_SIZE, h), MIN_SIZE, 20000)
                 if grid_fit is not None:

@@ -21,6 +21,7 @@ from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QFontMetricsF, 
                            QPolygonF, QTextLayout, QTextOption)
 
 from . import catalog as C
+from . import model as M
 from . import pixel_art
 
 FONT_FALLBACKS = {
@@ -883,23 +884,9 @@ class DocumentRenderer:
             track_top = max(0.0, min(h - 1.0, pad + offset_y))
             track_bottom = max(track_top + 1.0, h - pad)
             track = QRectF(rect.x() + track_x, rect.y() + track_top, bar_w, track_bottom - track_top)
-        # v1.6.6：文字列按滚动条实际水平位置避让，而不是只看初始的左/右枚举。
-        # 轨道与 gap 占住中间某段后，比较它两侧的净宽，选较宽的一侧作为标题+副标题+
-        # 分隔线+正文的共同文字列。默认右侧/左侧、offsetX=0 时与原几何完全一致；
-        # 把轨道向页内微调或加宽时会自动让文字列移开/收窄，滚动条不会盖住任何文字。
-        if show_bar:
-            # 两侧都先收进页内 pad；gap=0 或轨道被微调到页边时，文字列仍从安全内边距起。
-            left_w = max(0.0, min(w - pad, track_x - gap) - pad)
-            right_start = max(pad, track_x + bar_w + gap)
-            right_w = max(0.0, w - pad - right_start)
-            use_right = right_w > left_w or (abs(right_w - left_w) < 0.001 and side == "left")
-            if use_right:
-                body_x, body_w = right_start, right_w
-            else:
-                body_x, body_w = pad, left_w
-            body_w = max(1.0, body_w)
-        else:
-            body_x, body_w = pad, max(1.0, w - pad * 2)
+        # v1.6.6：文字列按滚动条实际水平位置避让；v1.6.9 把同一公式提取到 model，
+        # 让内嵌模块的左右移动边界也使用与渲染完全相同的正文净宽，避免两处漂移。
+        body_x, body_w = M.scroll_text_column(props, w, h)
         body = QRectF(rect.x() + body_x, rect.y() + body_top, body_w, body_h)
         fs = max(1.0, float(props.get("fontSize", 14) or 14))
         font = make_font(fs, props.get("fontFamily", "sans"), props.get("fontWeight", 500),
