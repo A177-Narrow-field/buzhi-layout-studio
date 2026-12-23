@@ -850,6 +850,17 @@ class Inspector(QWidget):
         self._bind(rotation, "node", "rotation", "unit")
         self._add(self._row([rotation], spacing=5))
 
+    def _shape_field(self):
+        """精简/完整共用的形状字段，名称和选项只在这里拼装。"""
+        return make_field(C.SHAPE_LABEL, self._select("node", "props.shape", C.SHAPE_CHOICES), self.content)
+
+    def _font_family_fields(self):
+        """各类型的完整属性共用字体/字重下拉，避免重复拼装同一组字段。"""
+        return [
+            make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
+            make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
+        ]
+
     def _build_single_simple(self, node: dict) -> None:
         """v1.4.0 默认精简：只显示常用、能直接改的内容，所有高级项在完整模式。"""
         node_type = node["type"]
@@ -913,7 +924,7 @@ class Inspector(QWidget):
             self._build_scroll_controls(node, compact=True)
         elif node_type == "shape":
             self._section("形状与颜色")
-            self._add(make_field("形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
+            self._add(self._shape_field())
             self._add(make_field("填充色", self._color("node", "style.fill"), self.content))
         self._build_embedded_text_layout(node, compact=True)
         self._section("位置与尺寸")
@@ -973,10 +984,7 @@ class Inspector(QWidget):
             self._add(make_field("标题", self._line("node", "props.title", "例如：旅者行囊", max_length=80), self.content))
             self._add(make_field("副标题", self._line("node", "props.subtitle", "可选：一句简短说明 / 英文小字", max_length=140), self.content))
             self._add(make_field("小符号（可留空）", self._line("node", "props.icon", "★  ◆  !", max_length=12), self.content))
-            self._add(self._row([
-                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
-                make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
-            ]))
+            self._add(self._row(self._font_family_fields()))
             self._add(make_field("标题 / 副标题字号", self._row([
                 self._number("node", "props.titleSize", 6, 300, 1, 0),
                 self._number("node", "props.subtitleSize", 6, 200, 1, 0),
@@ -992,10 +1000,7 @@ class Inspector(QWidget):
             self._add(make_field("按钮文字", self._line("node", "props.label", "按钮上显示的文字", max_length=60), self.content))
             self._add(make_field("图标符号（可留空）", self._line("node", "props.icon", "→  ▶  ★", max_length=12), self.content))
             self._add(make_field("按键提示（右侧键帽；只做标注，可留空）", self._line("node", "props.hotkey", "例如：E / Enter / Esc", max_length=24, label="修改按键提示"), self.content))
-            self._add(self._row([
-                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
-                make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
-            ]))
+            self._add(self._row(self._font_family_fields()))
             self._add(self._row([
                 make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
                 make_field("字距", self._number("node", "props.letterSpacing", -10, 100, 0.5, 1), self.content),
@@ -1007,10 +1012,7 @@ class Inspector(QWidget):
 
         elif node_type == "label":
             self._add(make_field("文字内容（支持换行）", self._textarea("node", "props.text", 78, "在这里输入文字…"), self.content))
-            self._add(self._row([
-                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
-                make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
-            ]))
+            self._add(self._row(self._font_family_fields()))
             self._add(self._row([
                 make_field("字号", self._number("node", "props.fontSize", 6, 300, 1, 0), self.content),
                 make_field("行高（倍）", self._number("node", "props.lineHeight", 0.6, 4, 0.05, 2), self.content),
@@ -1046,16 +1048,13 @@ class Inspector(QWidget):
                 make_field("标签字号", self._number("node", "props.labelSize", 6, 200, 1, 0), self.content),
             ]))
             if is_slider:
-                self._add(self._row([
-                    make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
-                    make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
-                ]))
+                self._add(self._row(self._font_family_fields()))
             self._add(make_field("标签 / 数值颜色", self._color("node", "props.labelColor"), self.content))
             self._add(self._toggle_row("显示标签", "node", "props.showLabel"))
             self._add(self._toggle_row("显示数值", "node", "props.showValue"))
 
         elif node_type == "shape":
-            self._add(make_field("形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
+            self._add(self._shape_field())
             self._hint("矩形、圆角/切角可继续调整；椭圆、三角形、菱形、多边形、星形、心形、箭头及其它矢量形状使用固定轮廓。")
 
         elif node_type == "scroll":
@@ -1131,10 +1130,7 @@ class Inspector(QWidget):
             return
         else:
             self._section("长页文字排版")
-            self._add(self._row([
-                make_field("字体", self._select("node", "props.fontFamily", C.FONT_CHOICES), self.content),
-                make_field("字重", self._select("node", "props.fontWeight", [(w, str(w)) for w in C.FONT_WEIGHTS]), self.content),
-            ]))
+            self._add(self._row(self._font_family_fields()))
             self._add(make_field("标题 / 副标题字号", self._row([
                 self._number("node", "props.titleSize", 6, 300, 1, 0),
                 self._number("node", "props.subtitleSize", 6, 200, 1, 0),

@@ -1,4 +1,4 @@
-﻿; 布置工坊 —— Windows 安装程序（Inno Setup 6）
+; 布置工坊 —— Windows 安装程序（Inno Setup 6）
 ; 不要直接双击编译：由 工具\打包安装包.py 读取版本号并传入 AppVersion。
 ;
 ; 首次安装显示向导：可手动改安装目录、可勾选创建桌面快捷方式。
@@ -67,7 +67,6 @@ Source: "..\发布\安装载荷\布置工坊\布置工坊.exe"; DestDir: "{app}"
 Source: "..\发布\安装载荷\布置工坊\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\资源\app_icon.ico"; DestDir: "{app}"; DestName: "布置工坊.ico"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; DestName: "使用说明.md"; Flags: ignoreversion
-Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; v1.6.7：从旧的 onefile 更新器启动时，安装程序会继承旧进程的 _PYI_* 标记。
 ; 自动重启不直接运行 EXE，而由这个 ASCII 启动器清除标记并用官方 RESET=1 启动。

@@ -66,8 +66,9 @@ class ShapeNamingTests(unittest.TestCase):
         from app import modules
 
         item = next(entry for group in modules.LIBRARY_GROUPS for entry in group["items"] if entry["id"] == "base_shape")
-        self.assertEqual(item["label"], "形状")
-        self.assertEqual(catalog.TYPE_META["shape"]["label"], "形状")
+        self.assertEqual(catalog.SHAPE_LABEL, "形状")
+        self.assertEqual(item["label"], catalog.SHAPE_LABEL)
+        self.assertEqual(catalog.TYPE_META["shape"]["label"], catalog.SHAPE_LABEL)
         nodes = modules.build_item("base_shape")
         self.assertEqual(len(nodes), 1)
         self.assertEqual(nodes[0]["type"], "shape")
@@ -77,7 +78,8 @@ class ShapeNamingTests(unittest.TestCase):
         inspector = (ROOT / "app" / "inspector.py").read_text(encoding="utf-8")
         self.assertNotIn("图形种类", inspector)
         self.assertNotIn("装饰圆形", inspector)
-        self.assertEqual(inspector.count('make_field("形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content)'), 2)
+        self.assertEqual(inspector.count('make_field(C.SHAPE_LABEL, self._select("node", "props.shape", C.SHAPE_CHOICES), self.content)'), 1)
+        self.assertEqual(inspector.count("self._add(self._shape_field())"), 2)
 
 
 if __name__ == "__main__":

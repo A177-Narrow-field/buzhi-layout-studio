@@ -55,6 +55,8 @@ class UninstallerCoreTests(unittest.TestCase):
         self.assertIn('Source: "..\\发布\\安装载荷\\布置工坊\\_internal\\*"; DestDir: "{app}\\_internal"', files)
         self.assertIn("recursesubdirs createallsubdirs", files)
         self.assertNotIn('Source: "..\\发布\\布置工坊.exe"', files)
+        # 更新日志是仓库历史归档，不再每版随安装包同步分发。
+        self.assertNotIn("CHANGELOG.md", files)
 
     def test_uninstaller_command_is_silent_except_progress_and_never_restarts(self):
         exe = self.make_installed()

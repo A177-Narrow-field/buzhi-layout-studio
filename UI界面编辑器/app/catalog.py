@@ -13,6 +13,9 @@ import string
 FORMAT = "cuihom.ui-layout"
 FORMAT_VERSION = 1
 
+# 多轮廓模块统一叫「形状」；界面名、属性字段与默认图层名从这里取。
+SHAPE_LABEL = "形状"
+
 # 节点类型 → 中文名与界面图标（icons.py 里的图标名）
 TYPE_META = {
     "panel": {"label": "面板", "icon": "panel", "color": "#77e3bd", "hint": "承载内容的底板 / 卡片"},
@@ -22,7 +25,7 @@ TYPE_META = {
     "image": {"label": "图片", "icon": "image", "color": "#c5a8ff", "hint": "本地图片，自动嵌入工程"},
     "progress": {"label": "进度条", "icon": "progress", "color": "#76d8ff", "hint": "数值、进度、经验条"},
     "slider": {"label": "滑块", "icon": "slider", "color": "#84e9cc", "hint": "可拖动数值的滑块 / 音量条"},
-    "shape": {"label": "形状", "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 矢量形状 / 图片蒙版"},
+    "shape": {"label": SHAPE_LABEL, "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 矢量形状 / 图片蒙版"},
     "scroll": {"label": "长页内容", "icon": "panel", "color": "#6fd7e8", "hint": "可滚轮浏览的长页，右侧带自适应滚动条"},
 }
 
