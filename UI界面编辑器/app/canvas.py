@@ -841,7 +841,10 @@ class CanvasView(QWidget):
             self._hover_handle_name = handle
             self._hover_rotate_name = rotate
             self.update()
-        if handle in ("nw", "se"):
+        if self._scrollbar_hit(pos) is not None:
+            # 长页内容为空、上下只剩稀疏模块时，直接抓住灰色滑块穿过空白区。
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
+        elif handle in ("nw", "se"):
             self.setCursor(Qt.CursorShape.SizeFDiagCursor)
         elif handle in ("ne", "sw"):
             self.setCursor(Qt.CursorShape.SizeBDiagCursor)
@@ -888,15 +891,74 @@ class CanvasView(QWidget):
         m = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(parent))
         return QPointF(m["body"].width() / 2.0, m["body"].height() / 2.0 + m["offset"])
 
-    def scroll_node_by(self, node_id: str, pixel_delta: float) -> bool:
+    @staticmethod
+    def _scroll_content_spans(bounds: dict, children: list[dict]) -> list[tuple[float, float]]:
+        """正文实际文字行与可见内嵌模块占据的内容纵向区间；空段落不算可见内容。"""
+        spans = []
+        for row in bounds["rows"]:
+            if any(row.get("lines") or []) and row["height"] > 0.01:
+                spans.append((float(row["top"]), float(row["top"] + row["height"])))
+        for child in children or []:
+            if not child.get("visible", True):
+                continue
+            f = child["frame"]
+            half_h = M.embedded_rotated_half_extents(f["width"], f["height"], child.get("rotation", 0))[1]
+            center_y = float(f["y"]) + float(f["height"]) / 2.0
+            spans.append((center_y - half_h, center_y + half_h))
+        return spans
+
+    @staticmethod
+    def _scroll_span_needed(top: float, bottom: float) -> float:
+        """一个模块至少露出这么多设计像素才算“看得见”，避免只剩贴边一条像卡住。"""
+        return min(24.0, max(0.01, (bottom - top) * 0.5))
+
+    def _scroll_offset_shows_content(self, bounds: dict, spans: list[tuple[float, float]], offset: float) -> bool:
+        """当前正文视口里是否确实露出了成块的文字或模块；只有小到一个边条才允许跳过空隙。"""
+        body_h = bounds["body"].height()
+        for top, bottom in spans:
+            needed = CanvasView._scroll_span_needed(top, bottom)
+            if offset > top + needed - body_h + 0.01 and offset < bottom - needed - 0.01:
+                return True
+        return False
+
+    def _scroll_skip_blank_gap(self, bounds: dict, children: list[dict], wanted: float, direction: int) -> float:
+        """纯内嵌模块页：一次滚轮若只会落进几乎全空区域，就停到该方向下一组可见内容。"""
+        if bounds["text_h"] > 0.01 or not direction:
+            return wanted
+        spans = self._scroll_content_spans(bounds, children)
+        if not spans or self._scroll_offset_shows_content(bounds, spans, wanted):
+            return wanted
+        body_h = bounds["body"].height()
+        targets = []
+        if direction > 0:
+            for top, bottom in spans:
+                needed = CanvasView._scroll_span_needed(top, bottom)
+                if bottom - needed > wanted + 0.01:
+                    # 能让整个模块进入视口时，把它的下沿带到正文视口底部。
+                    targets.append(max(wanted, bottom - body_h))
+        else:
+            for top, bottom in spans:
+                needed = CanvasView._scroll_span_needed(top, bottom)
+                if top + needed - body_h < wanted - 0.01:
+                    # 向上回看时把上一组内容的上沿带回正文视口顶部。
+                    targets.append(max(0.0, min(wanted, top)))
+        if not targets:
+            return wanted
+        snapped = min(targets) if direction > 0 else max(targets)
+        return round(max(0.0, min(bounds["max_scroll"], snapped)), 2)
+
+    def scroll_node_by(self, node_id: str, pixel_delta: float, *, skip_blank: bool = False) -> bool:
         """滚动指定长页；同一段连续滚轮合并为一步可撤销的“滚动长页内容”。"""
         node = self.store.node(node_id)
         if node is None or node.get("type") != "scroll":
             return False
         f = node["frame"]
-        bounds = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(node))
+        children = self._children_of(node)
+        bounds = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, f["width"], f["height"]), children)
         current = bounds["offset"]
         wanted = round(max(0.0, min(bounds["max_scroll"], current + float(pixel_delta))), 2)
+        if skip_blank and abs(wanted - current) >= 0.01 and pixel_delta:
+            wanted = self._scroll_skip_blank_gap(bounds, children, wanted, 1 if pixel_delta > 0 else -1)
         if abs(wanted - float(node["props"].get("scrollY", 0) or 0)) < 0.01:
             return False
 
@@ -916,6 +978,45 @@ class CanvasView(QWidget):
             if not region.isEmpty():
                 self.update(region)
         return changed
+
+    def _scrollbar_hit(self, pos: QPointF):
+        """当前可滚长页的滚动条命中：区分抓住滑块或点击轨道，返回页面局部坐标和度量。"""
+        target = self._wheel_scroll_target(pos)
+        if target is None or target.get("locked", False):
+            return None
+        f = target["frame"]
+        local = self._point_in_node_local(target, self.widget_to_doc(pos))
+        if local is None:
+            return None
+        local = QPointF(local.x() - f["x"], local.y() - f["y"])
+        bounds = DocumentRenderer.scroll_metrics(target["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(target))
+        if not bounds["show_bar"] or bounds["max_scroll"] <= 0.01:
+            return None
+        track, thumb = bounds["track"], bounds["thumb"]
+        reach = 5.0 / max(0.05, self.zoom)
+        if not track.adjusted(-reach, -reach, reach, reach).contains(local):
+            return None
+        travel = max(0.0, track.height() - thumb.height())
+        if travel <= 0.01:
+            return None
+        return {"node": target, "local": local, "metrics": bounds, "travel": travel,
+                "on_thumb": thumb.contains(local)}
+
+    def _drag_scroll(self, pos: QPointF) -> None:
+        """拖动滑块或点轨道定位：按轨道可移动的像素线性映射到滚动位置。"""
+        drag = self.drag
+        node = self.store.node(drag["node_id"])
+        if node is None:
+            return
+        inverse, invertible = self._scroll_widget_transform(node).inverted()
+        if not invertible:
+            return
+        local = inverse.map(QPointF(pos))
+        offset = drag["start_offset"] + (local.y() - drag["start_local"].y()) / drag["travel"] * drag["max_scroll"]
+        offset = round(max(0.0, min(drag["max_scroll"], offset)), 2)
+        current = float(node["props"].get("scrollY", 0) or 0)
+        if abs(offset - current) >= 0.01:
+            self.scroll_node_by(drag["node_id"], offset - current)
 
     def _wheel_scroll_target(self, pos: QPointF):
         """返回当前操作的已选长页：选中的是它的内嵌子模块时，仍算在这张长页里操作。"""
@@ -950,7 +1051,7 @@ class CanvasView(QWidget):
             if delta:
                 props = target["props"]
                 step = max(24.0, float(props.get("fontSize", 14) or 14) * float(props.get("lineHeight", 1.5) or 1.5) * 2.0)
-                self.scroll_node_by(target["id"], -delta / 120.0 * step)
+                self.scroll_node_by(target["id"], -delta / 120.0 * step, skip_blank=True)
             event.accept()
             return
         if delta:
@@ -984,6 +1085,24 @@ class CanvasView(QWidget):
             return
         self.store.finish_edit()
         self.guides = []
+        bar = self._scrollbar_hit(pos)
+        if bar is not None:
+            metrics = bar["metrics"]
+            track, thumb = metrics["track"], metrics["thumb"]
+            start_offset = metrics["offset"]
+            if not bar["on_thumb"]:
+                # 点轨道空白：先把滑块中心跳到指针，再从该位置开始拖。
+                top = max(track.top(), min(track.bottom() - thumb.height(), bar["local"].y() - thumb.height() / 2))
+                start_offset = (top - track.top()) / bar["travel"] * metrics["max_scroll"]
+            self.drag = {"mode": "scroll", "node_id": bar["node"]["id"],
+                         "start_local": bar["local"], "start_offset": start_offset,
+                         "travel": bar["travel"], "max_scroll": metrics["max_scroll"], "changed": False}
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            self.grabMouse()
+            if abs(start_offset - float(bar["node"]["props"].get("scrollY", 0) or 0)) >= 0.01:
+                self.scroll_node_by(bar["node"]["id"], start_offset - metrics["offset"])
+            event.accept()
+            return
         rotate_corner = self._rotate_handle_at(pos)
         handle = None if rotate_corner else self._handle_at(pos)
         if handle:
@@ -1063,6 +1182,10 @@ class CanvasView(QWidget):
             self.fit_mode = False
             self._clamp_origin()
             self.update()
+            event.accept()
+            return
+        if mode == "scroll":
+            self._drag_scroll(pos)
             event.accept()
             return
         if mode == "move":
@@ -1384,7 +1507,7 @@ class CanvasView(QWidget):
         self.drag = None
         self.releaseMouse()
         mode = drag["mode"]
-        if mode in ("move", "resize", "rotate"):
+        if mode in ("move", "resize", "rotate", "scroll"):
             self.store.finish_edit()
         elif mode == "marquee":
             self.marquee = None
