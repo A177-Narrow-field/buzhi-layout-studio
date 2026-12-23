@@ -25,7 +25,7 @@ CORNER_HANDLES = {"nw", "ne", "se", "sw"}
 MIN_SIZE = 8.0
 # v1.7.1：四角向外的旋转热区是从角点沿对角线伸出的长方形（仅命中，不绘制）。
 # 宽度是横向全宽；长边从角点量起；角点附近仍优先留给缩放手柄。
-ROTATE_BAR_REACH = 56.0
+ROTATE_BAR_REACH = 28.0
 ROTATE_BAR_WIDTH = 20.0
 HANDLE_HIT_HALF = 6.5
 ROTATE_CURSOR_SIZE = 32

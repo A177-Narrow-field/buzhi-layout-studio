@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QLabel, QMenu, QPushButton
 
+from app import canvas as CV
 from app import catalog as C
 from app import dialogs as DLG
 from app import library as LIB
@@ -409,7 +410,7 @@ class GuiV162Tests(unittest.TestCase):
                 self.assertIn('fill="#000000" fill-opacity="0.400"', svg)
                 self.assertNotIn('fill="#555555"', svg)
 
-    def test_rotation_trigger_is_a_56by20_rectangular_bar_extending_diagonally_from_each_corner(self):
+    def test_rotation_trigger_is_a_28by20_rectangular_bar_extending_diagonally_from_each_corner(self):
         node = self.load_one("base_button")
         canvas = self.win.canvas
         for angle in (0, 28):
@@ -429,14 +430,15 @@ class GuiV162Tests(unittest.TestCase):
                     tx, ty = -oy, ox
                     point_at = lambda gap, across=0.0: QPointF(corner.x() + ox * gap + tx * across,
                                                                corner.y() + oy * gap + ty * across)
-                    # v1.7.1：从角点沿对角线向外伸出 56px 长、20px 宽（±10px）的长方形；不再是一条细线。
-                    for gap in (12.0, 24.0, 40.0, 52.0):
+                    # v1.8.2：从角点沿对角线向外伸出 28px 长、20px 宽（±10px）的长方形，长边比旧版短一半。
+                    self.assertEqual((CV.ROTATE_BAR_REACH, CV.ROTATE_BAR_WIDTH), (28.0, 20.0))
+                    for gap in (12.0, 18.0, 24.0, 27.0):
                         for across in (-8.0, -4.0, 0.0, 4.0, 8.0):
                             self.assertEqual(canvas._rotate_handle_at(point_at(gap, across)), direction)
-                    # 横向刚出长方形（11>10）或长边超过56px均不可旋转；近角中心留给缩放。
+                    # 横向刚出长方形（11>10）或长边超过28px均不可旋转；近角中心留给缩放。
                     for across in (-11.0, 11.0):
-                        self.assertIsNone(canvas._rotate_handle_at(point_at(28.0, across)))
-                    self.assertIsNone(canvas._rotate_handle_at(point_at(58.0)))
+                        self.assertIsNone(canvas._rotate_handle_at(point_at(20.0, across)))
+                    self.assertIsNone(canvas._rotate_handle_at(point_at(29.0)))
                     for gap in (2.0, 5.0, 6.0):
                         self.assertIsNone(canvas._rotate_handle_at(point_at(gap)))
                     for sign in (-1, 1):

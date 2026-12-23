@@ -143,8 +143,8 @@ class GuiV171Tests(unittest.TestCase):
                 reach = math.hypot(ox, oy)
                 ox, oy = ox / reach, oy / reach
                 tx, ty = -oy, ox
-                # 旧热区只到30px、仅±4px宽；新长方形在沿轴40px、横向8px处仍可旋转。
-                point = QPointF(corner.x() + ox * 40 + tx * 8, corner.y() + oy * 40 + ty * 8)
+                # v1.8.2：长方形长边缩到28px；沿轴20px、横向8px处仍可旋转，长边40px已超出。
+                point = QPointF(corner.x() + ox * 20 + tx * 8, corner.y() + oy * 20 + ty * 8)
                 self.assertEqual(canvas._rotate_handle_at(point), direction)
                 canvas._update_hover_cursor(point)
                 self.assertEqual(canvas._hover_rotate_name, direction)
@@ -159,9 +159,9 @@ class GuiV171Tests(unittest.TestCase):
                 QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, press)
                 self.pump(2)
                 # 同时验证四边外的长方形界限：过宽、过长均不触发。
-                self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 40 + tx * 11,
-                                                                    corner.y() + oy * 40 + ty * 11)))
-                self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 58, corner.y() + oy * 58)))
+                self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 20 + tx * 11,
+                                                                    corner.y() + oy * 20 + ty * 11)))
+                self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 40, corner.y() + oy * 40)))
                 # 黑色角点是缩放热区，不能误吞为旋转。
                 self.assertEqual(canvas._handle_at(corner), direction)
                 self.assertIsNone(canvas._rotate_handle_at(corner))
