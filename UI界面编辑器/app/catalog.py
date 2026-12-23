@@ -22,7 +22,7 @@ TYPE_META = {
     "image": {"label": "图片", "icon": "image", "color": "#c5a8ff", "hint": "本地图片，自动嵌入工程"},
     "progress": {"label": "进度条", "icon": "progress", "color": "#76d8ff", "hint": "数值、进度、经验条"},
     "slider": {"label": "滑块", "icon": "slider", "color": "#84e9cc", "hint": "可拖动数值的滑块 / 音量条"},
-    "shape": {"label": "图形", "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 矢量形状 / 图片蒙版"},
+    "shape": {"label": "形状", "icon": "shape", "color": "#ff8fa4", "hint": "装饰色块 / 矢量形状 / 图片蒙版"},
     "scroll": {"label": "长页内容", "icon": "panel", "color": "#6fd7e8", "hint": "可滚轮浏览的长页，右侧带自适应滚动条"},
 }
 

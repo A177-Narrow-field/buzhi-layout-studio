@@ -48,6 +48,14 @@ class UninstallerCoreTests(unittest.TestCase):
         self.assertIn('Type: dirifempty; Name: "{app}"', section)
         self.assertNotIn("不随卸载删除", section)
 
+    def test_installer_tracks_the_complete_onedir_runtime_for_uninstall(self):
+        iss = (Path(__file__).resolve().parents[1] / "工具" / "安装包.iss").read_text(encoding="utf-8")
+        files = iss.split("[Files]", 1)[1].split("[Icons]", 1)[0]
+        self.assertIn('Source: "..\\发布\\安装载荷\\布置工坊\\布置工坊.exe"; DestDir: "{app}"', files)
+        self.assertIn('Source: "..\\发布\\安装载荷\\布置工坊\\_internal\\*"; DestDir: "{app}\\_internal"', files)
+        self.assertIn("recursesubdirs createallsubdirs", files)
+        self.assertNotIn('Source: "..\\发布\\布置工坊.exe"', files)
+
     def test_uninstaller_command_is_silent_except_progress_and_never_restarts(self):
         exe = self.make_installed()
         command = UN.build_uninstaller_command(exe)

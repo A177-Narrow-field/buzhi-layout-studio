@@ -391,7 +391,9 @@ def _detached_flags() -> int:
 def clean_child_environment(base=None) -> dict[str, str]:
     """返回不携带 PyInstaller onefile 私有父进程标记的启动环境。
 
-    v1.6.7：安装版/便携版都是 PyInstaller 6.22 onefile。旧进程若直接把自己的
+    v1.6.7：当时的安装版/便携版都是 PyInstaller 6.22 onefile。v1.8.0 起安装版
+    改为 onedir，但旧安装版与单文件便携版仍带 onefile 父进程标记，所以这里必须保留。
+    旧进程若直接把自己的
     os.environ 交给安装程序，安装程序再启动**同路径**的新 EXE，新 bootloader 会把
     继承的 `_PYI_ARCHIVE_FILE` 当成“自己还是旧 EXE 的 worker”，跳过解压并去旧
     进程已删除的 `_MEI…` 目录加载 python312.dll，弹出 Failed to load Python DLL。

@@ -2,7 +2,9 @@
 ; 不要直接双击编译：由 工具\打包安装包.py 读取版本号并传入 AppVersion。
 ;
 ; 首次安装显示向导：可手动改安装目录、可勾选创建桌面快捷方式。
-; 安装版下次在软件内更新时传入 /DIR=当前目录，使用 /SILENT 原地升级。
+; 安装版下次在软件内更新时传入 /DIR=当前目录，原地升级。
+; v1.8.0 起安装版是目录式：{app}\布置工坊.exe 与 {app}\_internal 必须一起安装；
+; 运行环境已解包在安装目录，更新重启不用再释放一份到临时目录。单文件便携版不在安装包内。
 ; 程序文件在 {app}；首次启动时应用在同目录创建 用户数据\（工程、备份、导出、设置）。
 
 #ifndef AppVersion
@@ -60,7 +62,9 @@ Name: "cn"; MessagesFile: "ChineseSimplified.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："; Flags: checkedonce
 
 [Files]
-Source: "..\发布\布置工坊.exe"; DestDir: "{app}"; Flags: ignoreversion
+; v1.8.0：目录版的主程序与 _internal 一起装入 {app}；不能再取发布目录里的单文件便携版。
+Source: "..\发布\安装载荷\布置工坊\布置工坊.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\发布\安装载荷\布置工坊\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\资源\app_icon.ico"; DestDir: "{app}"; DestName: "布置工坊.ico"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; DestName: "使用说明.md"; Flags: ignoreversion
 Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion

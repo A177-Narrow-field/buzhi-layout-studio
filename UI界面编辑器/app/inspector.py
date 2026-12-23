@@ -913,7 +913,7 @@ class Inspector(QWidget):
             self._build_scroll_controls(node, compact=True)
         elif node_type == "shape":
             self._section("形状与颜色")
-            self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
+            self._add(make_field("形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
             self._add(make_field("填充色", self._color("node", "style.fill"), self.content))
         self._build_embedded_text_layout(node, compact=True)
         self._section("位置与尺寸")
@@ -1055,7 +1055,7 @@ class Inspector(QWidget):
             self._add(self._toggle_row("显示数值", "node", "props.showValue"))
 
         elif node_type == "shape":
-            self._add(make_field("图形种类", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
+            self._add(make_field("形状", self._select("node", "props.shape", C.SHAPE_CHOICES), self.content))
             self._hint("矩形、圆角/切角可继续调整；椭圆、三角形、菱形、多边形、星形、心形、箭头及其它矢量形状使用固定轮廓。")
 
         elif node_type == "scroll":

@@ -72,7 +72,7 @@ def _base_progress():
 
 def _base_shape():
     node = create_node("shape", {
-        "name": "装饰圆形", "frame": {"width": 120, "height": 120},
+        "name": "形状", "frame": {"width": 120, "height": 120},
         "style": {"radius": 60, "fill": "#74e2bd", "fill2": "#2c9f98"},
         "props": {"shape": "ellipse"},
     })
@@ -343,7 +343,7 @@ LIBRARY_GROUPS = [
             {"id": "base_progress", "kind": "single", "label": "进度条", "subtitle": "血量 / 经验 / 进度", "icon": "progress", "keywords": "progress 进度 血量 经验 条"},
             {"id": "base_slider", "kind": "single", "label": "滑块", "subtitle": "数值 / 音量 / 范围", "icon": "slider", "keywords": "slider 滑块 滑动 音量 范围 数值"},
             {"id": "base_scroll", "kind": "single", "label": "长页内容", "subtitle": "滚轮浏览 / 自适应滚动条", "icon": "panel", "keywords": "scroll 长页 长内容 滚动 滚轮 滚动条 列表 文本 内容页"},
-            {"id": "base_shape", "kind": "single", "label": "图形", "subtitle": "圆形 / 星形 / 箭头 / 心形", "icon": "shape", "keywords": "shape 形状 装饰 圆 色块 三角 菱形 五边形 六边形 星形 心形 箭头"},
+            {"id": "base_shape", "kind": "single", "label": "形状", "subtitle": "圆形 / 星形 / 箭头 / 心形", "icon": "shape", "keywords": "shape 形状 图形 装饰 圆 色块 三角 菱形 五边形 六边形 星形 心形 箭头"},
         ],
     },
     {
