@@ -9,7 +9,7 @@ from pathlib import Path
 from qt_test_utils import get_app
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QImage, QWheelEvent
+from PySide6.QtGui import QColor, QImage, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QComboBox
 
@@ -109,7 +109,7 @@ class PixelsV161Tests(unittest.TestCase):
                     if border:
                         self.assertGreaterEqual(svg.count(f'fill="{border_color}"'), 4)
 
-    def test_both_slider_tracks_and_knobs_are_flat_with_black_outlines(self):
+    def test_both_slider_tracks_stay_flat_but_default_knobs_have_highlight_and_shadow(self):
         for item_id in ("base_slider", "mc_slider"):
             for pixel in (False, True):
                 with self.subTest(item=item_id, pixel=pixel):
@@ -122,12 +122,17 @@ class PixelsV161Tests(unittest.TestCase):
                     self.assertEqual(bottom[0], "#000000", item_id + " bottom outline")
                     self.assertEqual(top[1:], bottom[1:], item_id + " flat interior, no bright/dark band")
                     self.assertNotIn(top[1], ("#373737", "#ffffff", "#555555"))
+                    # v1.7.0：默认滑块柄恢复立体高光/下沿阴影；轨道仍保持平面，旧 bevel 开关不改变滑块柄样式。
+                    self.assertEqual(node["style"]["knobStyle"], "embossed")
                     knob_w = 12
                     knob_x = int(round(100 + (w - knob_w) * node["props"]["value"] / 100.0 + knob_w / 2))
                     knob_top = [color(knob_x, 100 + i) for i in range(3)]
                     knob_bottom = [color(knob_x, 100 + h - 1 - i) for i in range(3)]
-                    self.assertEqual(knob_top, ["#000000", node["style"]["knob"], node["style"]["knob"]], item_id + " flat knob top")
-                    self.assertEqual(knob_bottom, ["#000000", node["style"]["knob"], node["style"]["knob"]], item_id + " flat knob bottom")
+                    self.assertEqual((knob_top[0], knob_bottom[0]), ("#000000", "#000000"))
+                    self.assertEqual(color(knob_x, 100 + h // 2), node["style"]["knob"])
+                    base_light = QColor(node["style"]["knob"]).lightness()
+                    self.assertGreater(QColor(knob_top[1]).lightness(), base_light)
+                    self.assertLess(QColor(knob_bottom[1]).lightness(), base_light)
                     left = [color(100 + i, 100 + h // 2) for i in range(2)]
                     right = [color(100 + w - 1 - i, 100 + h // 4) for i in range(2)]
                     self.assertEqual(left[0], "#000000")
@@ -135,11 +140,10 @@ class PixelsV161Tests(unittest.TestCase):
                     self.assertNotIn(left[1], ("#ffffff", "#555555", "#373737"))
                     self.assertNotIn(right[1], ("#ffffff", "#555555", "#373737"))
                     svg = DocumentRenderer.export_svg(doc)
-                    for fill in ("#000000", node["style"]["knob"]):
-                        self.assertIn(f'fill="{fill}"', svg)
-                    for forbidden in ("#373737", "#ffffff", "#555555"):
-                        self.assertNotIn(f'fill="{forbidden}"', svg)
-                    self.assertEqual(svg.count('shape-rendering="crispEdges"'), 2)
+                    self.assertIn(f'fill="{node["style"]["knob"]}"', svg)
+                    self.assertIn("thumbbevel", svg)
+                    self.assertIn('fill="#ffffff" fill-opacity="0.651"', svg)
+                    self.assertNotIn('fill="#555555"', svg)
 
     def test_light_mod_example_value_slot_uses_the_same_depth_language(self):
         with tempfile.TemporaryDirectory(prefix="buzhi_test_v161_example_") as folder:
@@ -243,7 +247,7 @@ class GuiV161Tests(unittest.TestCase):
             "mc_panel": ["props.title", "props.subtitle", "props.icon", "props.fontFamily", "props.fontWeight", "props.titleSize", "props.subtitleSize", "props.align", "props.titleColor", "props.subtitleColor", "props.showHeader", "props.divider", "props.dividerColor", "props.titleOffsetX", "props.titleOffsetY", "props.subtitleOffsetX", "props.subtitleOffsetY"],
         }
         styles = {
-            "base_slider": ["style.track", "style.knob", "style.fill", "style.fill2", "style.gradientAngle", "style.border", "style.borderWidth", "style.corner", "style.radius", "style.opacity"],
+            "base_slider": ["style.track", "style.knob", "style.knobStyle", "style.fill", "style.fill2", "style.gradientAngle", "style.border", "style.borderWidth", "style.corner", "style.radius", "style.opacity"],
             "mc_panel": ["style.fill", "style.fill2", "style.gradientAngle", "style.border", "style.borderWidth", "style.corner", "style.radius", "style.bevel", "style.bevelStyle", "style.shadow", "style.opacity"],
         }
         for item_id, props_order in expected.items():
@@ -321,7 +325,7 @@ class GuiV161Tests(unittest.TestCase):
         self.pump(3)
         self.assertFalse(canvas._march_timer.isActive())
 
-    def rotation_start(self, direction, gap=8.0):
+    def rotation_start(self, direction, gap=12.0):
         canvas = self.win.canvas
         node = self.win.store.selected_nodes()[0]
         center = canvas.frame_to_widget(node["frame"]).center()

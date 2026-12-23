@@ -255,6 +255,31 @@ def _draw_bevel(p: QPainter, rect: QRectF, corner: str, radius: float, inset: fl
         p.drawLine(QPointF(inner.right(), inner.top() + off), QPointF(inner.right(), inner.bottom() - off))
 
 
+def _thumb_bevel_layers(rect: QRectF, mode: str) -> list[tuple[str, QRectF]]:
+    """滑块柄/滚动条滑块的凸缘色带；只叠加在主色上，不改用户选的主色。"""
+    if mode == "pixel":
+        return _pixel_bevel_rects(rect, "raised", 2.0)
+    if mode not in ("embossed", "pill") or rect.width() <= 1 or rect.height() <= 1:
+        return []
+    t = max(1.0, min(2.6, rect.width() / 4.0, rect.height() / 4.0))
+    x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
+    return [("#00000066", QRectF(x, y + h - t, w, t)),
+            ("#00000040", QRectF(x + w - t, y, t, h)),
+            ("#ffffffa6", QRectF(x, y, w, t)),
+            ("#ffffff59", QRectF(x, y, t, h))]
+
+
+def _paint_thumb_bevel(p: QPainter, rect: QRectF, path: QPainterPath, mode: str) -> None:
+    layers = _thumb_bevel_layers(rect, mode)
+    if not layers:
+        return
+    p.save()
+    p.setClipPath(path, Qt.ClipOperation.IntersectClip)
+    for color, band in layers:
+        p.fillRect(band, parse_color(color))
+    p.restore()
+
+
 def _pixel_bevel_rects(rect: QRectF, mode: str, thickness: float = 2.0) -> list[tuple[str, QRectF]]:
     """原版 Minecraft 式硬边高光的四条色带（PNG 与 SVG 共用，按顺序画，后画覆盖先画）。
 
@@ -827,19 +852,29 @@ class DocumentRenderer:
             p.fillRect(QRectF(bar.x(), bar.y(), bar.width() * fraction, bar.height()),
                        gradient_brush(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), bar))
         p.restore()
-        # v1.6.3：滑块一律不画凹凸高光/阴影；即使旧工程里仍留着bevel=true也只走平面黑框。
-        mc_mode = False
-        flat_mode = True
-        compact = True
         _paint_flat_outline(p, style, bar, path)
         knob_w = min(bar.width(), 12.0)
         knob_rect = QRectF(bar.x() + fraction * max(0.0, bar.width() - knob_w), bar.y(), knob_w, bar.height())
-        knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
-                          borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
-                          radius=0 if compact else style.get("radius", 0), corner="square" if compact else style.get("corner", "square"))
-        knob_path = rounded_or_cut_path(knob_rect, "square" if compact else knob_style.get("corner", "square"), knob_style.get("radius", 0))
-        cls._surface(p, knob_style, knob_rect, knob_path, gradient=False, shadow=False, bevel=mc_mode, border=not flat_mode)
-        if flat_mode:
+        knob_color = style.get("knob", "#a7ead6")
+        knob_style = dict(style, fill=knob_color, fill2="", border=style.get("border", "#33485d"),
+                          borderWidth=style.get("borderWidth", 1), bevel=False, bevelStyle="soft", shadow=False,
+                          radius=0, corner="square")
+        mode = style.get("knobStyle", "embossed")
+        knob_visible = parse_color(knob_color).alpha() > 0
+        if mode == "pill" and knob_visible:
+            knob_style.update(fill2=C.mix_hex(knob_color, "#000000", 0.38), gradientAngle=90,
+                              bevel=True, corner="round", radius=min(knob_w, knob_rect.height()) / 2)
+            knob_path = rounded_or_cut_path(knob_rect, "round", knob_style["radius"])
+            cls._surface(p, knob_style, knob_rect, knob_path, gradient=True, shadow=False, bevel=True, border=True)
+        else:
+            if mode in ("embossed", "pill"):
+                knob_style.update(corner=style.get("corner", "square") if mode == "embossed" else "round",
+                                  radius=min(float(style.get("radius", 0) or 0), min(knob_w, knob_rect.height()) / 2) if mode == "embossed" else min(knob_w, knob_rect.height()) / 2)
+            knob_path = rounded_or_cut_path(knob_rect, knob_style["corner"], knob_style["radius"])
+            if knob_visible:
+                p.fillPath(knob_path, QBrush(parse_color(knob_color)))
+                if mode != "flat":
+                    _paint_thumb_bevel(p, knob_rect, knob_path, mode)
             _paint_flat_outline(p, knob_style, knob_rect, knob_path)
         if text:
             p.save()
@@ -988,16 +1023,37 @@ class DocumentRenderer:
                     cls.paint_node(p, child)
             p.restore()
         if m["show_bar"]:
-            for part, color_key, color_default in ((m["track"], "scrollbarTrack", "#09121a"),
-                                                    (m["thumb"], "scrollbarThumb", "#53c6a9")):
-                part_path = rounded_or_cut_path(part, "round", m["bar_radius"])
-                p.fillPath(part_path, QBrush(parse_color(props.get(color_key, color_default))))
-                bw = float(props.get("scrollbarBorderWidth", 0) or 0)
-                bc = parse_color(props.get("scrollbarBorder", "#00000000"))
+            track_path = rounded_or_cut_path(m["track"], "round", m["bar_radius"])
+            p.fillPath(track_path, QBrush(parse_color(props.get("scrollbarTrack", "#09121a"))))
+            bw = float(props.get("scrollbarBorderWidth", 0) or 0)
+            bc = parse_color(props.get("scrollbarBorder", "#00000000"))
+            if bw > 0 and bc.alpha() > 0:
+                pen = QPen(bc, bw)
+                pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin if m["bar_radius"] <= 0 else Qt.PenJoinStyle.RoundJoin)
+                p.setPen(pen)
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPath(track_path)
+            part = m["thumb"]
+            thumb_color = props.get("scrollbarThumb", "#53c6a9")
+            mode = props.get("scrollbarThumbStyle", "embossed")
+            thumb_visible = parse_color(thumb_color).alpha() > 0
+            if mode == "pill" and thumb_visible:
+                radius = min(part.width(), part.height()) / 2
+                thumb_style = {"fill": thumb_color, "fill2": C.mix_hex(thumb_color, "#000000", 0.38),
+                               "gradientAngle": 90, "border": props.get("scrollbarBorder", "#00000000"),
+                               "borderWidth": props.get("scrollbarBorderWidth", 0), "corner": "round",
+                               "radius": radius, "bevel": True, "bevelStyle": "soft", "shadow": False}
+                part_path = rounded_or_cut_path(part, "round", radius)
+                cls._surface(p, thumb_style, part, part_path, gradient=True, shadow=False, bevel=True, border=True)
+            else:
+                radius = 0.0 if mode == "pixel" else (min(part.width(), part.height()) / 2 if mode == "pill" else m["bar_radius"])
+                part_path = rounded_or_cut_path(part, "square" if mode == "pixel" else "round", radius)
+                if thumb_visible:
+                    p.fillPath(part_path, QBrush(parse_color(thumb_color)))
+                    if mode != "flat":
+                        _paint_thumb_bevel(p, part, part_path, mode)
                 if bw > 0 and bc.alpha() > 0:
-                    pen = QPen(bc, bw)
-                    pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin if m["bar_radius"] <= 0 else Qt.PenJoinStyle.RoundJoin)
-                    p.setPen(pen)
+                    p.setPen(QPen(bc, bw))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     p.drawPath(part_path)
         p.restore()
@@ -1191,6 +1247,18 @@ class _SvgBuilder:
         cid = self._uid("outlineclip")
         self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
         self.body.append(f'<g clip-path="url(#{cid})" shape-rendering="crispEdges">')
+        for color, band in layers:
+            self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{self._esc(color)}"/>')
+        self.body.append("</g>")
+
+    def _svg_thumb_bevel(self, rect: QRectF, d: str, mode: str) -> None:
+        layers = _thumb_bevel_layers(rect, mode)
+        if not layers:
+            return
+        cid = self._uid("thumbbevel")
+        self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
+        crisp = ' shape-rendering="crispEdges"' if mode == "pixel" else ""
+        self.body.append(f'<g clip-path="url(#{cid})"{crisp}>')
         for color, band in layers:
             self.body.append(f'<rect x="{band.x():.2f}" y="{band.y():.2f}" width="{band.width():.2f}" height="{band.height():.2f}" fill="{self._esc(color)}"/>')
         self.body.append("</g>")
@@ -1467,18 +1535,27 @@ class _SvgBuilder:
             self.defs.append(f'<clipPath id="{cid}"><path d="{d}"/></clipPath>')
             fill = self._gradient(style.get("fill", "#70e2bf"), style.get("fill2", ""), style.get("gradientAngle", 90), 0, header_h, w, rect.height())
             self.body.append(f'<rect x="0" y="{header_h:.2f}" width="{w * frac:.2f}" height="{rect.height():.2f}" fill="{fill}" clip-path="url(#{cid})"/>')
-        # v1.6.3：与PNG一致，所有滑块只保留平面填充、1px边框和细方形柄，不输出高光/阴影色带。
-        mc_mode = False
-        flat_mode = True
-        compact = True
         self._svg_flat_outline(style, rect, d)
         knob_w = min(w, 12.0)
         knob_rect = QRectF(frac * max(0.0, w - knob_w), header_h, knob_w, rect.height())
-        knob_style = dict(style, fill=style.get("knob", "#effff8"), fill2="", border=style.get("border", "#33485d"),
-                          borderWidth=style.get("borderWidth", 1), bevel=mc_mode, bevelStyle="raised", shadow=False,
-                          radius=0 if compact else style.get("radius", 0), corner="square" if compact else style.get("corner", "square"))
-        knob_d = self._surface(knob_style, knob_rect, gradient=False, shadow=False, border=not flat_mode)
-        if flat_mode:
+        knob_color = style.get("knob", "#a7ead6")
+        knob_style = dict(style, fill=knob_color, fill2="", border=style.get("border", "#33485d"),
+                          borderWidth=style.get("borderWidth", 1), bevel=False, bevelStyle="soft", shadow=False,
+                          radius=0, corner="square")
+        mode = style.get("knobStyle", "embossed")
+        knob_visible = parse_color(knob_color).alpha() > 0
+        if mode == "pill" and knob_visible:
+            knob_style.update(fill2=C.mix_hex(knob_color, "#000000", 0.38), gradientAngle=90,
+                              bevel=True, corner="round", radius=min(knob_w, knob_rect.height()) / 2)
+            knob_d = self._surface(knob_style, knob_rect, gradient=True, shadow=False, border=True)
+        else:
+            if mode in ("embossed", "pill"):
+                knob_style.update(corner=style.get("corner", "square") if mode == "embossed" else "round",
+                                  radius=min(float(style.get("radius", 0) or 0), min(knob_w, knob_rect.height()) / 2) if mode == "embossed" else min(knob_w, knob_rect.height()) / 2)
+            knob_d = self._shape(knob_rect, knob_style["corner"], knob_style["radius"])
+            self.body.append(f'<path d="{knob_d}" fill="{self._esc(knob_color)}"/>')
+            if knob_visible and mode != "flat":
+                self._svg_thumb_bevel(knob_rect, knob_d, mode)
             self._svg_flat_outline(knob_style, knob_rect, knob_d)
         if text:
             family = self._esc(FONT_FALLBACKS.get(props.get("fontFamily", "sans"), FONT_FALLBACKS["sans"])[0])
@@ -1527,11 +1604,28 @@ class _SvgBuilder:
                     self.add_node(child)
             self.body.append("</g></g>")
         if m["show_bar"]:
-            for part, color_key, color_default in ((m["track"], "scrollbarTrack", "#09121a"), (m["thumb"], "scrollbarThumb", "#53c6a9")):
-                d = self._shape(part, "round", m["bar_radius"])
-                self.body.append(f'<path d="{d}" fill="{self._esc(props.get(color_key, color_default))}"/>')
-                bw = float(props.get("scrollbarBorderWidth", 0) or 0)
-                bc = props.get("scrollbarBorder", "#00000000")
+            track_d = self._shape(m["track"], "round", m["bar_radius"])
+            self.body.append(f'<path d="{track_d}" fill="{self._esc(props.get("scrollbarTrack", "#09121a"))}"/>')
+            bw = float(props.get("scrollbarBorderWidth", 0) or 0)
+            bc = props.get("scrollbarBorder", "#00000000")
+            if bw > 0 and parse_color(bc).alpha() > 0:
+                self.body.append(f'<path d="{track_d}" fill="none" stroke="{self._esc(bc)}" stroke-width="{bw:.2f}"/>')
+            part = m["thumb"]
+            thumb_color = props.get("scrollbarThumb", "#53c6a9")
+            mode = props.get("scrollbarThumbStyle", "embossed")
+            thumb_visible = parse_color(thumb_color).alpha() > 0
+            if mode == "pill" and thumb_visible:
+                radius = min(part.width(), part.height()) / 2
+                thumb_style = {"fill": thumb_color, "fill2": C.mix_hex(thumb_color, "#000000", 0.38),
+                               "gradientAngle": 90, "border": bc, "borderWidth": bw, "corner": "round",
+                               "radius": radius, "bevel": True, "bevelStyle": "soft", "shadow": False}
+                self._surface(thumb_style, part, gradient=True, shadow=False, border=True)
+            else:
+                radius = 0.0 if mode == "pixel" else (min(part.width(), part.height()) / 2 if mode == "pill" else m["bar_radius"])
+                d = self._shape(part, "square" if mode == "pixel" else "round", radius)
+                self.body.append(f'<path d="{d}" fill="{self._esc(thumb_color)}"/>')
+                if thumb_visible and mode != "flat":
+                    self._svg_thumb_bevel(part, d, mode)
                 if bw > 0 and parse_color(bc).alpha() > 0:
                     self.body.append(f'<path d="{d}" fill="none" stroke="{self._esc(bc)}" stroke-width="{bw:.2f}"/>')
 

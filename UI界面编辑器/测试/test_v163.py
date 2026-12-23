@@ -111,7 +111,7 @@ class GuiV163Tests(unittest.TestCase):
         self.assertTrue(values)
         return values
 
-    def test_rotation_cursor_is_larger_with_bigger_head_and_shorter_arc(self):
+    def test_rotation_cursor_large_head_is_flipped_to_top_left_and_shorter_arc_remains_right(self):
         cursor = self.win.canvas._rotation_cursor()
         pixmap = cursor.pixmap()
         self.assertEqual(pixmap.size(), QSize(40, 40))
@@ -120,13 +120,14 @@ class GuiV163Tests(unittest.TestCase):
         light = [(x, y) for y in range(image.height()) for x in range(image.width())
                  if image.pixelColor(x, y).alpha() > 100 and min(image.pixelColor(x, y).red(), image.pixelColor(x, y).green(), image.pixelColor(x, y).blue()) > 185]
         self.assertGreater(len(light), 110)
-        # 三角头的实色内芯约有 54 像素、宽高都达到 10px；v1.6.8 起左右镜像：箭头在左并指向左。
+        # 三角头的实色内芯仍有 60+ 像素、宽高至少 10px；v1.7.0 上下翻转后位于左上并指向左。
         triangle = [(x, y) for x, y in light if x <= 16]
         self.assertGreaterEqual(len(triangle), 46)
-        self.assertGreaterEqual(max(x for x, _ in triangle) - min(x for x, _ in triangle) + 1, 9)
-        self.assertGreaterEqual(max(y for _, y in triangle) - min(y for _, y in triangle) + 1, 9)
-        # 新弧只绕右侧短弧，不再延伸到左上角；左上区域没有任何浅色弧线。
-        self.assertEqual([1 for x, y in light if x <= 18 and y <= 20], [])
+        self.assertGreaterEqual(max(x for x, _ in triangle) - min(x for x, _ in triangle) + 1, 10)
+        self.assertGreaterEqual(max(y for _, y in triangle) - min(y for _, y in triangle) + 1, 10)
+        self.assertTrue(all(y <= 16 for x, y in triangle))
+        # 短弧只绕右侧，不延伸到左半边；三角头留在左上，不回到旧版左下位置。
+        self.assertEqual([1 for x, y in light if x <= 16 and y >= 18], [])
         self.assertGreaterEqual(min(x for x, y in light if x >= 22), 22)
         self.assertEqual(max(x for x, y in light if x >= 22), 32)
 
@@ -144,7 +145,7 @@ class GuiV163Tests(unittest.TestCase):
         self.assertGreater(bright, 12)
         self.assertIn("color: #a9c3c8", Path(__file__).resolve().parents[1].joinpath("资源", "theme.qss").read_text(encoding="utf-8"))
 
-    def test_all_slider_variants_render_flat_even_when_legacy_bevel_style_is_present(self):
+    def test_slider_tracks_ignore_legacy_bevel_while_default_embossed_knobs_ignore_it_too(self):
         for item_id in ("base_slider", "mc_slider"):
             node = MOD.build_item(item_id)[0]
             node["style"].update({"bevel": True, "bevelStyle": "recessed"})
@@ -158,12 +159,17 @@ class GuiV163Tests(unittest.TestCase):
                 self.assertNotIn(track_inside, ("#373737", "#ffffff", "#555555"), (item_id, pixel))
                 self.assertEqual(track_inside, node["style"]["track"] if item_id == "base_slider" else "#c6c6c6")
                 knob_x = int(round(100 + (w - 12) * node["props"]["value"] / 100.0 + 6))
-                self.assertEqual([color(knob_x, 101), color(knob_x, 100 + h - 2)], [node["style"]["knob"]] * 2)
+                # v1.7.0：柄的质感由 knobStyle 决定（默认立体高光），旧通用 bevel/recessed 不再把它压回平面。
+                self.assertEqual(node["style"]["knobStyle"], "embossed")
+                self.assertNotEqual(color(knob_x, 101), node["style"]["knob"])
+                self.assertNotEqual(color(knob_x, 100 + h - 2), node["style"]["knob"])
+                self.assertEqual(color(knob_x, 100 + h // 2), node["style"]["knob"])
                 self.assertEqual((color(knob_x, 100), color(knob_x, 100 + h - 1)), ("#000000", "#000000"))
             svg = DocumentRenderer.export_svg(doc)
-            for forbidden in ("#373737", "#ffffff", "#555555"):
-                self.assertNotIn(f'fill="{forbidden}"', svg)
-            self.assertGreaterEqual(svg.count('fill="#000000"'), 8)
+            self.assertIn("thumbbevel", svg)
+            self.assertIn('fill="#ffffff" fill-opacity="0.651"', svg)
+            self.assertNotIn('fill="#373737"', svg)
+            self.assertNotIn('fill="#555555"', svg)
         self.assertFalse(C.DEFAULT_STYLE["slider"]["bevel"])
         self.assertFalse(C.STYLE_CONFIG["slider"]["bevel"])
 

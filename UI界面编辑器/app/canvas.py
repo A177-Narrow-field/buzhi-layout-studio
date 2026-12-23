@@ -657,21 +657,21 @@ class CanvasView(QWidget):
             out_x, out_y = out_x / reach, out_y / reach
             along = vx * out_x + vy * out_y
             across = abs(vx * out_y - vy * out_x)
-            if 4.0 <= along <= 22.0 and across <= 4.0:
+            if 8.0 <= along <= 30.0 and across <= 4.0:
                 return direction
         return None
 
     def _rotation_cursor(self) -> QCursor:
         if self._rotation_cursor_cache is not None:
             return self._rotation_cursor_cache
-        # v1.6.8：用户反馈方向相反；整套图形左右镜像——弧在右、箭头在左并指向左。
-        # 保留 v1.6.3 的短弧、大三角头、40×40 与高对比双描边，仅翻转方向。
+        # v1.7.0：在左右镜像基础上再上下镜像（180°），弧仍在右、三角头移到左上并指向左；
+        # 三角头收细黑边，与双描边弧线的外黑边观感一致。
         pixmap = QPixmap(40, 40)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.translate(40.0, 0.0)
-        painter.scale(-1.0, 1.0)
+        painter.translate(40.0, 40.0)
+        painter.scale(-1.0, -1.0)
         arc = QRectF(8, 8, 24, 24)
         for width, color in ((5.2, QColor("#07171c")), (2.5, QColor("#f2fff9"))):
             pen = QPen(color, width)
@@ -680,7 +680,7 @@ class CanvasView(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawArc(arc, 95 * 16, 175 * 16)
         arrow = QPolygonF([QPointF(36.5, 29.5), QPointF(21.0, 21.0), QPointF(21.0, 38.0)])
-        painter.setPen(QPen(QColor("#07171c"), 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.setPen(QPen(QColor("#07171c"), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         painter.setBrush(QColor("#f2fff9"))
         painter.drawPolygon(arrow)
         painter.end()
@@ -1065,9 +1065,9 @@ class CanvasView(QWidget):
                 if node_parent is not None:
                     # v1.6.8/1.6.9：上沿不能越过滚动顶部；左右也不能移出正文视口
                     #（横向没有滚动，跑出去就再也抓不回来）。撞边只停住，反向仍可拖回。
-                    x_min, x_max = M.embedded_x_bounds(node_parent, node["frame"]["width"])
+                    x_min, x_max = M.embedded_x_bounds(node_parent, node["frame"]["width"], node["frame"]["height"], node.get("rotation", 0))
                     x = max(x_min, min(x_max, x))
-                    y = max(0.0, y)
+                    y = max(M.embedded_y_minimum(node), y)
                 node["frame"]["x"], node["frame"]["y"] = x, y
 
         changed = self.store.live_edit(apply, reason="geometry")
@@ -1126,9 +1126,9 @@ class CanvasView(QWidget):
                     y = M.clean_number(cy - nh / 2, -100000, 100000)
                     # v1.6.8/1.6.9：拉伸/缩放的内嵌模块同样不能越出正文顶部/左右到不可达处。
                     if parent is not None:
-                        x_min, x_max = M.embedded_x_bounds(parent, nw)
+                        x_min, x_max = M.embedded_x_bounds(parent, nw, nh, angle)
                         x = max(x_min, min(x_max, x))
-                        y = max(0.0, y)
+                        y = max(M.embedded_rotated_half_extents(nw, nh, angle)[1] - nh / 2, y)
                     target["frame"]["x"], target["frame"]["y"] = x, y
                     target["frame"]["width"] = M.clean_number(nw, MIN_SIZE, 20000)
                     target["frame"]["height"] = M.clean_number(nh, MIN_SIZE, 20000)
@@ -1217,9 +1217,9 @@ class CanvasView(QWidget):
                 x_value = M.clean_number(x, -100000, 100000)
                 y_value = M.clean_number(y, -100000, 100000)
                 if parent is not None:
-                    x_min, x_max = M.embedded_x_bounds(parent, w)
+                    x_min, x_max = M.embedded_x_bounds(parent, w, h, 0)
                     x_value = max(x_min, min(x_max, x_value))
-                    y_value = max(0.0, y_value)
+                    y_value = max(M.embedded_rotated_half_extents(w, h, 0)[1] - h / 2, y_value)
                 target["frame"]["x"], target["frame"]["y"] = x_value, y_value
                 target["frame"]["width"] = M.clean_number(max(MIN_SIZE, w), MIN_SIZE, 20000)
                 target["frame"]["height"] = M.clean_number(max(MIN_SIZE, h), MIN_SIZE, 20000)
@@ -1252,6 +1252,10 @@ class CanvasView(QWidget):
             target = M.get_node(doc, drag["node_id"])
             if target is not None:
                 target["rotation"] = M.clean_number(angle, -360, 360)
+                # v1.7.0：旋转后外接框的宽/高都变了，立即收位，避免斜角穿出正文或贴不到边。
+                parent = self._parent_of(target)
+                if parent is not None:
+                    M.clamp_embedded_frame(target, parent)
 
         changed = self.store.live_edit(apply, reason="geometry")
         if changed:

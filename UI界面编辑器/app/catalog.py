@@ -68,7 +68,7 @@ DEFAULT_STYLE = {
     "slider": {
         "track": "#0c131e", "fill": "#70e2bf", "fill2": "#27ad9d", "gradientAngle": 90,
         "border": "#000000", "borderWidth": 1, "radius": 0, "corner": "square",
-        "bevel": False, "bevelStyle": "soft", "knob": "#a7ead6", "shadow": False, "opacity": 100,
+        "bevel": False, "bevelStyle": "soft", "knob": "#a7ead6", "knobStyle": "embossed", "shadow": False, "opacity": 100,
     },
     "shape": {
         "fill": "#72e2be", "fill2": "#2e9c98", "gradientAngle": 135,
@@ -121,12 +121,19 @@ DEFAULT_PROPS = {
         "scrollbarOffsetX": 0, "scrollbarOffsetY": 0,
         "scrollbarRadius": 4, "scrollbarThumbHeight": 0, "scrollbarMinThumb": 24,
         "scrollbarTrack": "#09121a", "scrollbarThumb": "#53c6a9", "scrollbarBorder": "#00000000",
-        "scrollbarBorderWidth": 0,
+        "scrollbarBorderWidth": 0, "scrollbarThumbStyle": "embossed",
     },
 }
 
 # v1.6.4：长页滚动条可放左/右侧，再用 X/Y 微调位置（不改变滚动语义）。
 SCROLLBAR_SIDE_CHOICES = [("right", "右侧（默认）"), ("left", "左侧")]
+# v1.7.0：滑块柄 / 长页滚动条滑块共用四种质感；高光与阴影随主色推导，PNG 与 SVG 同构。
+THUMB_STYLE_CHOICES = [
+    ("embossed", "立体高光（默认）"),
+    ("pixel", "像素凸起"),
+    ("pill", "圆润胶囊"),
+    ("flat", "纯色平面"),
+]
 
 DEFAULT_BACKGROUND = {
     "type": "gradient", "from": "#0d1722", "to": "#17283a", "angle": 145,

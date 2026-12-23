@@ -126,6 +126,8 @@ def _normalise_style(node_type: str, raw_style) -> dict:
             out[key] = value if value in {item[0] for item in C.CORNER_CHOICES} else default
         elif key == "bevelStyle":
             out[key] = value if value in {item[0] for item in C.BEVEL_STYLE_CHOICES} else default
+        elif key == "knobStyle":
+            out[key] = value if value in {item[0] for item in C.THUMB_STYLE_CHOICES} else default
         elif key in STYLE_NUMBER_LIMITS:
             lo, hi, integer = STYLE_NUMBER_LIMITS[key]
             out[key] = clean_number(value, lo, hi, integer, default)
@@ -164,6 +166,8 @@ def _normalise_props(node_type: str, raw_props) -> dict:
             out[key] = value if value in ("contain", "cover", "fill") else default
         elif key == "scrollbarSide":
             out[key] = value if value in {item[0] for item in C.SCROLLBAR_SIDE_CHOICES} else default
+        elif key == "scrollbarThumbStyle":
+            out[key] = value if value in {item[0] for item in C.THUMB_STYLE_CHOICES} else default
         elif key == "assetId":
             out[key] = value if isinstance(value, str) and value in pixel_art.ASSETS else ""
         elif key == "count":
@@ -346,12 +350,9 @@ def normalise_document(raw) -> dict:
             if by_id.get(parent_id, {}).get("type") != "scroll" or by_id[parent_id]["id"] == node["id"]:
                 node.pop("parentId", None)
             else:
-                # v1.6.8：旧稿若把内嵌模块拖到正文顶部之外（Y<0），滚动到顶也抓不到它。
-                # 载入/规范化时移回 Y=0 即可重新拿到；顶层模块的负坐标语义不变。
-                node["frame"]["y"] = max(0.0, float(node["frame"]["y"]))
-                # v1.6.9：横向没有滚动，旧稿 X 越出正文左右边也需收回可达范围。
-                x_min, x_max = embedded_x_bounds(by_id[parent_id], node["frame"]["width"])
-                node["frame"]["x"] = max(x_min, min(x_max, float(node["frame"]["x"])))
+                # v1.7.0：旧稿按当前旋转外接框收回顶部/左右边；未旋转时仍是 X∈[0,正文宽-W]、Y≥0。
+                # 顶层模块的负坐标语义不变；本身放不进正文的固定在最靠左的可见位置。
+                clamp_embedded_frame(node, by_id[parent_id])
     return {
         "format": C.FORMAT,
         "version": C.FORMAT_VERSION,
@@ -539,15 +540,52 @@ def scroll_text_column(props: dict, width, height) -> tuple[float, float]:
     return (right_start, max(1.0, right_w)) if use_right else (pad, max(1.0, left_w))
 
 
-def embedded_x_bounds(parent: dict, child_width) -> tuple[float, float]:
-    """内嵌模块 frame.x 的可达范围：整个模块框必须留在父长页正文横向视口内。
+def embedded_rotated_half_extents(width, height, rotation=0) -> tuple[float, float]:
+    """旋转后外接框的半宽/半高（frame 中心不变，角度顺时针）。"""
+    rad = math.radians(float(rotation or 0))
+    c, s = abs(math.cos(rad)), abs(math.sin(rad))
+    c, s = 0.0 if c < 1e-12 else c, 0.0 if s < 1e-12 else s
+    hw, hh = max(1.0, float(width)) / 2, max(1.0, float(height)) / 2
+    return hw * c + hh * s, hw * s + hh * c
 
-    横向没有滚动条可补救，越左/右后即抓不回来；宽度超过正文时至少固定 x=0 保留可见部分。
-    与 Y 一样使用未旋转 frame 坐标；旋转/裁切仍由父长页处理。
+
+def embedded_x_bounds(parent: dict, child_width, child_height=None, rotation=0) -> tuple[float, float]:
+    """内嵌模块 frame.x 的可达范围：旋转后的真实外接框须留在父长页正文横向视口内。
+
+    frame.x 是未旋转矩形左上角；旋转后外接框左右各伸出 hx，因此范围需扣除 hx。
+    转斜后可以略微负 X / 超旧右界来让外接框恰好贴边；外接框比正文还宽时固定 frame.x=0。
     """
     f = parent["frame"]
     _, body_w = scroll_text_column(parent["props"], f["width"], f["height"])
-    return 0.0, max(0.0, body_w - max(1.0, float(child_width)))
+    w = max(1.0, float(child_width))
+    hx = w / 2 if child_height is None else embedded_rotated_half_extents(w, child_height, rotation)[0]
+    x_min = hx - w / 2
+    x_max = body_w - hx - w / 2
+    if x_max < x_min:
+        pin = max(0.0, body_w / 2 - w / 2)
+        return pin, pin
+    return x_min, x_max
+
+
+def embedded_y_minimum(child: dict) -> float:
+    """内嵌模块 frame.y 的下界：旋转外接框最上沿不能越过正文顶部。"""
+    f = child["frame"]
+    _, hy = embedded_rotated_half_extents(f["width"], f["height"], child.get("rotation", 0))
+    return hy - float(f["height"]) / 2
+
+
+def clamp_embedded_frame(node: dict, parent: dict | None) -> bool:
+    """按当前旋转/宽高把内嵌节点收进可抓取范围；返回是否改动。"""
+    if parent is None:
+        return False
+    f = node["frame"]
+    x_min, x_max = embedded_x_bounds(parent, f["width"], f["height"], node.get("rotation", 0))
+    x = max(x_min, min(x_max, float(f["x"])))
+    y = max(embedded_y_minimum(node), float(f["y"]))
+    if x == float(f["x"]) and y == float(f["y"]):
+        return False
+    f["x"], f["y"] = x, y
+    return True
 
 
 def subtree_ids(doc: dict, ids) -> list[str]:
@@ -600,11 +638,11 @@ def nudge_nodes(doc: dict, ids, dx: float, dy: float) -> None:
             y = clean_number(node["frame"]["y"] + dy, -100000, 100000)
             parent = get_node(doc, node_parent_id(node) or "")
             if parent is not None:
-                # v1.6.8/1.6.9：方向键微调也不能钻出正文顶部或左右视口。
-                x_min, x_max = embedded_x_bounds(parent, node["frame"]["width"])
-                x = max(x_min, min(x_max, x))
-                y = max(0.0, y)
-            node["frame"]["x"], node["frame"]["y"] = x, y
+                # v1.7.0：方向键微调后按旋转外接框收回正文顶部/左右视口。
+                node["frame"]["x"], node["frame"]["y"] = x, y
+                clamp_embedded_frame(node, parent)
+            else:
+                node["frame"]["x"], node["frame"]["y"] = x, y
 
 
 def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:

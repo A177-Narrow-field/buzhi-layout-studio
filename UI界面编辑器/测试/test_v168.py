@@ -124,7 +124,7 @@ class GuiV168Tests(unittest.TestCase):
         self.pump(5)
         self.assertEqual(self.win.store.node(child["id"])["frame"]["y"], 0)
 
-    def test_rotation_cursor_is_horizontally_mirrored_arrow_left_arc_right_and_same_size_hotspot(self):
+    def test_rotation_cursor_is_flipped_vertically_arrow_top_left_arc_right_and_same_size_hotspot(self):
         class Dummy:
             _rotation_cursor_cache = None
         cursor = CanvasView._rotation_cursor(Dummy())
@@ -135,18 +135,18 @@ class GuiV168Tests(unittest.TestCase):
         light = [(x, y) for y in range(40) for x in range(40)
                  if image.pixelColor(x, y).alpha() > 100 and min(image.pixelColor(x, y).red(), image.pixelColor(x, y).green(), image.pixelColor(x, y).blue()) > 185]
         self.assertGreater(len(light), 110)
-        # 实色大三角箭头在左侧，指向左；右侧短弧从底部绕到顶部。
+        # v1.7.0：再上下翻转后，实色三角在左上并指向左；右侧短弧仍从底部绕到顶部。
         triangle = [(x, y) for x, y in light if x <= 16]
         self.assertGreaterEqual(len(triangle), 46)
         self.assertGreaterEqual(max(x for x, y in triangle) - min(x for x, y in triangle) + 1, 10)
         self.assertGreaterEqual(max(y for x, y in triangle) - min(y for x, y in triangle) + 1, 10)
-        self.assertTrue(all(y >= 23 for x, y in triangle))
+        self.assertTrue(all(y <= 16 for x, y in triangle))
         arc = [(x, y) for x, y in light if x >= 22]
         self.assertGreaterEqual(min(x for x, y in arc), 22)
         self.assertEqual(max(x for x, y in arc), 32)
         self.assertGreater(sum(1 for x, y in arc if y <= 16), 15)
-        # 旧图左上弧线/右下箭头的位置在镜像版中不应残留浅色。
-        self.assertFalse(any(x <= 18 and y <= 20 for x, y in light))
+        # 旧版左下三角位置不再残留浅色；右侧短弧仍明显伸出到三角所在的上半部。
+        self.assertFalse(any(x <= 16 and y >= 23 for x, y in light))
 
 
 if __name__ == "__main__":

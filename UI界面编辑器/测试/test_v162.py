@@ -375,7 +375,7 @@ class GuiV162Tests(unittest.TestCase):
         self.assertAlmostEqual(group_center.y(), target.y(), delta=1.0)
         self.assertEqual(inserted["constraints"], {"h": "center", "v": "middle"})
 
-    def test_original_mc_slider_keeps_black_outline_but_has_no_bevel_highlights_or_shadows(self):
+    def test_original_mc_slider_keeps_black_outline_and_geometry_with_embossed_knob_depth(self):
         self.assertEqual(LIB.module_preview_pixmap("mc_slider", 80, 46).isNull(), False)
         for pixel in (False, True):
             with self.subTest(pixel=pixel):
@@ -398,23 +398,16 @@ class GuiV162Tests(unittest.TestCase):
                 knob_w = 12
                 knob_x = int(round(100 + (w - knob_w) * node["props"]["value"] / 100.0 + knob_w / 2))
                 self.assertEqual([color(knob_x, 100 + h // 2 + offset) for offset in (-5, 5)], ["#c6c6c6", "#c6c6c6"])
+                # v1.7.0 默认立体高光柄：上沿提亮、下沿压暗，中间与凹槽边仍保持原灰阶。
                 immediate_inside = [color(knob_x, 101), color(knob_x, 100 + h - 2),
                                     color(205, 100 + h // 2), color(210, 100 + h // 2)]
-                self.assertEqual(immediate_inside, ["#c6c6c6", "#c6c6c6", "#a8a8a8", "#a8a8a8"])
-                for side_pixels in ((image.pixelColor(101, y) for y in range(100, 100 + h)),
-                                    (image.pixelColor(198, y) for y in range(100, 100 + h)),
-                                    (image.pixelColor(x, 101) for x in range(100, 100 + w)),
-                                    (image.pixelColor(x, 100 + h - 2) for x in range(100, 100 + w))):
-                    for pixel_color in side_pixels:
-                        self.assertNotIn(pixel_color.name(), ("#373737", "#ffffff", "#555555"))
-                        self.assertLessEqual(max(pixel_color.red(), pixel_color.green(), pixel_color.blue()), 198)
-                        if pixel:
-                            self.assertIn(pixel_color.name(), ("#000000", "#a8a8a8", "#c6c6c6"))
+                self.assertEqual(immediate_inside, ["#ebebeb", "#777777", "#a8a8a8", "#a8a8a8"])
                 svg = DocumentRenderer.export_svg(doc)
                 self.assertGreaterEqual(svg.count('fill="#000000"'), 8)
-                self.assertEqual(svg.count('shape-rendering="crispEdges"'), 2)
-                for forbidden in ("#373737", "#ffffff", "#555555"):
-                    self.assertNotIn(f'fill="{forbidden}"', svg)
+                self.assertIn("thumbbevel", svg)
+                self.assertIn('fill="#ffffff" fill-opacity="0.651"', svg)
+                self.assertIn('fill="#000000" fill-opacity="0.400"', svg)
+                self.assertNotIn('fill="#555555"', svg)
 
     def test_rotation_trigger_is_a_narrow_diagonal_extension_not_the_whole_corner_area(self):
         node = self.load_one("base_button")
@@ -434,13 +427,16 @@ class GuiV162Tests(unittest.TestCase):
                     reach = math.hypot(ox, oy)
                     ox, oy = ox / reach, oy / reach
                     tx, ty = -oy, ox
-                    for gap in (8.0, 14.0, 20.0):
+                    # v1.7.0：旋转热区整体外移，近角 4–7px 保持缩放，8–30px 为旋转，超过 30px 不触发。
+                    for gap in (10.0, 18.0, 26.0):
                         for across in (-3.8, 0.0, 3.8):
                             point = QPointF(corner.x() + ox * gap + tx * across, corner.y() + oy * gap + ty * across)
                             self.assertEqual(canvas._rotate_handle_at(point), direction)
-                    self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 8 + tx * 4.6,
-                                                                       corner.y() + oy * 8 + ty * 4.6)))
-                    self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 23, corner.y() + oy * 23)))
+                    self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 10 + tx * 4.6,
+                                                                       corner.y() + oy * 10 + ty * 4.6)))
+                    self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * 31, corner.y() + oy * 31)))
+                    for gap in (2.0, 5.0, 7.0):
+                        self.assertIsNone(canvas._rotate_handle_at(QPointF(corner.x() + ox * gap, corner.y() + oy * gap)))
                     for sign in (-1, 1):
                         inward_x = (-ox + sign * tx) / (2 ** 0.5)
                         inward_y = (-oy + sign * ty) / (2 ** 0.5)

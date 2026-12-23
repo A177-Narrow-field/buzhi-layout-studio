@@ -231,7 +231,7 @@ class GuiV164Tests(unittest.TestCase):
                 node["style"].update({"fill": "#000000", "fill2": "", "borderWidth": 0, "radius": 0, "shadow": False, "bevel": False})
                 node["props"].update({"title": "", "subtitle": "", "scrollY": 70, "scrollbarSide": side, "scrollbarWidth": 16, "scrollbarGap": 8,
                                       "scrollbarRadius": 0, "scrollbarOffsetX": offx, "scrollbarOffsetY": offy,
-                                      "scrollbarTrack": color_a, "scrollbarThumb": color_b})
+                                      "scrollbarTrack": color_a, "scrollbarThumb": color_b, "scrollbarThumbStyle": "flat"})
                 m = DocumentRenderer.scroll_metrics(node["props"], QRectF(0, 0, 360, 300))
                 doc = M.create_blank_document()
                 doc["nodes"] = [node]

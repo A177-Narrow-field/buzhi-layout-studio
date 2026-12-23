@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import copy
+import math
 
 from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
@@ -337,6 +338,11 @@ class Inspector(QWidget):
                 target = M.get_node(doc, node_id)
                 if target is None:
                     return
+                def settle_embedded():
+                    # v1.7.0：改旋转/W/H/X/Y 后按旋转外接框自动收位；普通顶层模块不参与。
+                    parent = M.get_node(doc, M.node_parent_id(target) or "")
+                    if parent is not None:
+                        M.clamp_embedded_frame(target, parent)
                 grid = M.get_slot_grid(target)
                 if path in ("frame.width", "frame.height") and grid and grid["fixedSize"]:
                     # 固定单格大小时，改W/H也按整列/整行吸附，不能把格子偷偷拉扁。
@@ -344,6 +350,7 @@ class Inspector(QWidget):
                         M.stretch_slot_grid_to_frame(target, width=float(value))
                     else:
                         M.stretch_slot_grid_to_frame(target, height=float(value))
+                    settle_embedded()
                     return
                 if path == "frame.width":
                     try:
@@ -354,6 +361,7 @@ class Inspector(QWidget):
                     target["frame"]["width"] = new_w
                     if target.get("lockAspect"):
                         target["frame"]["height"] = M.clean_number(max(8.0, new_w / ratio), 8, 20000, False, target["frame"]["height"])
+                    settle_embedded()
                     return
                 if path == "frame.height":
                     try:
@@ -364,6 +372,7 @@ class Inspector(QWidget):
                     target["frame"]["height"] = new_h
                     if target.get("lockAspect"):
                         target["frame"]["width"] = M.clean_number(max(8.0, new_h * ratio), 8, 20000, False, target["frame"]["width"])
+                    settle_embedded()
                     return
             else:
                 target = {"meta": doc["meta"], "screen": doc["screen"], "background": doc["screen"]["background"]}.get(scope)
@@ -387,6 +396,8 @@ class Inspector(QWidget):
                 if isinstance(previous, (int, float)) and not isinstance(previous, bool) and isinstance(stored_value, (int, float)) and not isinstance(stored_value, bool):
                     stored_value = M.clean_number(stored_value, None, None, False, previous)
             holder[parts[-1]] = stored_value
+            if scope == "node" and parts[0] in ("frame", "rotation"):
+                settle_embedded()
 
         return apply
 
@@ -420,6 +431,21 @@ class Inspector(QWidget):
                         if not widget.hasFocus() and widget.toPlainText() != str(value):
                             widget.setPlainText("" if value is None else str(value))
                     elif kind == "unit":
+                        if entry["scope"] == "node" and entry["path"] in ("frame.x", "frame.y"):
+                            # v1.7.0：旋转/W/H 改变外接框后原地刷新 X/Y 范围与旋转一致，不重建整张属性表。
+                            current = self.store.node(self.current_id)
+                            parent = self.store.node(current.get("parentId")) if current and current.get("parentId") else None
+                            if parent is not None:
+                                if entry["path"] == "frame.x":
+                                    lo, hi = M.embedded_x_bounds(parent, current["frame"]["width"], current["frame"]["height"], current.get("rotation", 0))
+                                    if getattr(widget, "decimals", 0) == 0:
+                                        lo, hi = math.ceil(lo - 1e-9), math.floor(hi + 1e-9)
+                                    widget.spin.setRange(lo, hi)
+                                else:
+                                    lo = M.embedded_y_minimum(current)
+                                    if getattr(widget, "decimals", 0) == 0:
+                                        lo = math.ceil(lo - 1e-9)
+                                    widget.spin.setRange(lo, widget.spin.maximum())
                         widget.set_value(value)
                     elif kind == "color":
                         widget.set_value(str(value))
@@ -799,10 +825,14 @@ class Inspector(QWidget):
         f = node["frame"]
         units = []
         embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
-        x_max = M.embedded_x_bounds(embedded_parent, f["width"])[1] if embedded_parent is not None else 100000
+        if embedded_parent is not None:
+            x_min, x_max = M.embedded_x_bounds(embedded_parent, f["width"], f["height"], node.get("rotation", 0))
+            y_min = M.embedded_y_minimum(node)
+        else:
+            x_min, x_max, y_min = -100000, 100000, -100000
         for prefix, key, minimum, maximum, tip in (
-            ("X", "x", 0 if embedded_parent else -100000, x_max, "X：模块左边缘相对父长页正文内容起点的距离，范围由正文左右边界决定（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
-            ("Y", "y", 0 if embedded_parent else -100000, 100000, "Y：模块上边缘相对父长页正文内容起点的距离，最小为 0（不能放到正文顶部之外）；随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
+            ("X", "x", x_min, x_max, "X：父长页正文视口内，按当前旋转外接框可放置的 frame.x 范围（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
+            ("Y", "y", y_min, 100000, "Y：旋转后外接框上沿不能越过正文顶部；范围按当前旋转计算，随滚动移动" if embedded_parent else "Y：模块上边缘到画布上边的距离"),
             ("W", "width", 8, 20000, "W：模块宽度（设计像素）"),
             ("H", "height", 8, 20000, "H：模块高度（设计像素）"),
         ):
@@ -876,6 +906,9 @@ class Inspector(QWidget):
             self._section("滑块" if node_type == "slider" else "进度")
             self._add(make_field("标签文字（可留空）", self._line("node", "props.label", "例如：音量、灵敏度", max_length=40), self.content))
             self._add(self._range_field("滑块数值" if node_type == "slider" else "进度数值", "node", "props.value", 0, 100, "%"))
+            if node_type == "slider":
+                self._add(make_field("滑块柄样式", self._segmented("node", "style.knobStyle", C.THUMB_STYLE_CHOICES,
+                                                                 label="修改滑块柄质感"), self.content))
         elif node_type == "scroll":
             self._build_scroll_controls(node, compact=True)
         elif node_type == "shape":
@@ -1150,6 +1183,9 @@ class Inspector(QWidget):
                 make_field("滑块边框颜色", self._color("node", "props.scrollbarBorder"), self.content),
                 make_field("边框粗细", self._number("node", "props.scrollbarBorderWidth", 0, 24, 1, 0), self.content),
             ]))
+            self._add(make_field("滑块样式（高光/凹凸随主色生成）",
+                                 self._segmented("node", "props.scrollbarThumbStyle", C.THUMB_STYLE_CHOICES,
+                                                 label="修改滚动条滑块质感"), self.content))
             self._add(self._toggle_row("显示滚动条", "node", "props.showScrollbar"))
             self._add(make_field("当前滚动位置（px，0 = 顶部）", self._number("node", "props.scrollY", 0, 10000000, 1, 0, "", " px"), self.content))
             reset = QPushButton("回到长页顶部", self.content)
@@ -1168,9 +1204,13 @@ class Inspector(QWidget):
     def _build_geometry(self, node: dict) -> None:
         f = node["frame"]
         embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
-        x_max = M.embedded_x_bounds(embedded_parent, f["width"])[1] if embedded_parent is not None else 100000
-        x = UnitInput("X", f["x"], 0 if embedded_parent else -100000, x_max, 1, 0, parent=self.content)
-        y = UnitInput("Y", f["y"], 0 if embedded_parent else -100000, 100000, 1, 0, parent=self.content)
+        if embedded_parent is not None:
+            x_min, x_max = M.embedded_x_bounds(embedded_parent, f["width"], f["height"], node.get("rotation", 0))
+            y_min = M.embedded_y_minimum(node)
+        else:
+            x_min, x_max, y_min = -100000, 100000, -100000
+        x = UnitInput("X", f["x"], x_min, x_max, 1, 0, parent=self.content)
+        y = UnitInput("Y", f["y"], y_min, 100000, 1, 0, parent=self.content)
         w = UnitInput("W", f["width"], 8, 20000, 1, 0, parent=self.content)
         h = UnitInput("H", f["height"], 8, 20000, 1, 0, parent=self.content)
         for unit, path, tip in ((x, "frame.x", "X：模块左边缘相对父长页正文内容起点的距离，范围由正文左右边界决定（随滚动移动）" if embedded_parent else "X：模块左边缘到画布左边的距离"),
@@ -1531,6 +1571,8 @@ class Inspector(QWidget):
             self._add(make_field("轨道底色", self._color("node", "style.track"), self.content))
         if node_type == "slider":
             self._add(make_field("滑块柄颜色", self._color("node", "style.knob"), self.content))
+            self._add(make_field("滑块柄样式", self._segmented("node", "style.knobStyle", C.THUMB_STYLE_CHOICES,
+                                                             label="修改滑块柄质感"), self.content))
         if cfg.get("fill"):
             self._add(make_field(cfg["fill"], self._color("node", "style.fill"), self.content))
         gradient_toggle = None

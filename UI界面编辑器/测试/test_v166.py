@@ -81,7 +81,7 @@ class AdaptiveColumnV166Tests(unittest.TestCase):
     def test_base_bar_moved_across_center_makes_room_on_the_other_side_for_header_and_body(self):
         node = MOD.build_item("base_scroll")[0]
         props = node["props"]
-        props.update({"scrollbarSide": "left", "scrollbarOffsetX": 100, "title": "这是一个足够长的标题用来检查不压在滚动条下面", "subtitle": "副标题同样必须在文字列里"})
+        props.update({"scrollbarSide": "left", "scrollbarOffsetX": 100, "scrollbarThumbStyle": "flat", "title": "这是一个足够长的标题用来检查不压在滚动条下面", "subtitle": "副标题同样必须在文字列里"})
         rect = QRectF(0, 0, node["frame"]["width"], node["frame"]["height"])
         m = DocumentRenderer.scroll_metrics(props, rect)
         self.assertAlmostEqual(m["track"].x(), 16 + 100)
