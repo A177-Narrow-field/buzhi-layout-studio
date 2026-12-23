@@ -149,7 +149,7 @@ class GuiV166Tests(unittest.TestCase):
         QApplication.sendEvent(target, event)
         self.pump(3)
 
-    def test_unfocused_property_textarea_wheel_scrolls_inspector_but_clicked_textarea_scrolls_itself(self):
+    def test_property_textarea_wheel_always_scrolls_inspector_even_after_click(self):
         scroll = MOD.build_item("base_scroll")[0]
         scroll["props"]["content"] = "\n".join(f"第 {i} 条：这是比较长的属性文字，用来让多行文本框出现内部滚动条。" for i in range(1, 35))
         # 完整模式属性更长，确保外层面板可滚动；控件焦点路由与精简模式相同。
@@ -173,7 +173,8 @@ class GuiV166Tests(unittest.TestCase):
         self.wheel_event(internal, delta=-120)
         self.assertGreater(outer.value(), outer_before)
         self.assertEqual(internal.value(), 0)
-        # 3) 明确点击进入文本框后，它才获得滚轮所有权：文本内部滚动，外层面板和文档都不变。
+        # 3) v1.9.2：明确点击进入文本框后也只能用键盘/光标/内部滚动条滚正文；
+        #    鼠标滚轮仍属于外层面板，不会把属性正文滚跑，更不改文档。
         edit.verticalScrollBar().setValue(0)
         QTest.mouseClick(edit.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(30, 24))
         self.pump(4)
@@ -181,10 +182,15 @@ class GuiV166Tests(unittest.TestCase):
         outer.setValue(100)
         QTest.qWait(20)
         self.wheel_event(edit.viewport(), delta=-120)
-        self.assertGreater(internal.value(), 0)
-        self.assertEqual(outer.value(), 100)
+        self.assertGreater(outer.value(), 100)
+        self.assertEqual(internal.value(), 0)
         self.assertEqual(self.win.store.doc["nodes"][0]["props"]["content"], scroll["props"]["content"])
-        # 4) 点回画布后焦点释放；再悬停该文本框或它的滚动条，又回到只滚外层。
+        # 4) 即使点过文本框，悬停它自己的内部滚动条也只滚外层属性面板。
+        outer_before = outer.value()
+        self.wheel_event(internal, delta=-120)
+        self.assertGreater(outer.value(), outer_before)
+        self.assertEqual(internal.value(), 0)
+        # 5) 点回画布后焦点释放，行为不变。
         self.win.canvas.setFocus(Qt.FocusReason.MouseFocusReason)
         self.pump(3)
         self.assertFalse(edit.hasFocus())

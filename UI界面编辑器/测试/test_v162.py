@@ -162,7 +162,7 @@ class GuiV162Tests(unittest.TestCase):
         self.assertIn("1920×1080", self.win.inspector.header_badge.text())
         self.assertEqual(canvas.grab().toImage().pixelColor(0, 0).alpha(), 255)
 
-    def test_focused_slider_spin_and_combo_wheel_change_their_own_values_not_panel_scroll(self):
+    def test_focused_slider_spin_and_combo_wheel_only_scroll_panel_and_never_change_values(self):
         node = self.load_one("base_slider")
         bar = self.win.inspector.scroll.verticalScrollBar()
         self.assertGreater(bar.maximum(), 100)
@@ -179,9 +179,9 @@ class GuiV162Tests(unittest.TestCase):
         after_click = self.win.store.node(node["id"])["props"]["value"]
         bar.setValue(300)
         self.send_wheel(slider, -120)
-        moved = self.win.store.node(node["id"])["props"]["value"]
-        self.assertLess(moved, after_click)
-        self.assertEqual(bar.value(), 300)
+        # v1.9.2：点过滑杆只代表可以拖动/键盘调节；滚轮始终滚属性面板，不再改值。
+        self.assertEqual(self.win.store.node(node["id"])["props"]["value"], after_click)
+        self.assertGreater(bar.value(), 300)
 
         spin = self.binding("node", "rotation", "unit").spin
         line_edit = spin.lineEdit()
@@ -191,8 +191,8 @@ class GuiV162Tests(unittest.TestCase):
         rotation = self.win.store.node(node["id"])["rotation"]
         bar.setValue(300)
         self.send_wheel(line_edit, 360)
-        self.assertGreater(self.win.store.node(node["id"])["rotation"], rotation)
-        self.assertEqual(bar.value(), 300)
+        self.assertEqual(self.win.store.node(node["id"])["rotation"], rotation)
+        self.assertLess(bar.value(), 300)
 
         combo = self.binding("node", "props.fontFamily", "select")
         combo.setCurrentIndex(0)
@@ -200,12 +200,12 @@ class GuiV162Tests(unittest.TestCase):
         combo.setFocus(Qt.FocusReason.MouseFocusReason)
         self.pump(2)
         self.assertTrue(combo.hasFocus())
-        index = combo.currentIndex()
+        index, font = combo.currentIndex(), self.win.store.node(node["id"])["props"]["fontFamily"]
         bar.setValue(300)
         self.send_wheel(combo, -120)
-        self.assertNotEqual(combo.currentIndex(), index)
-        self.assertEqual(self.win.store.node(node["id"])["props"]["fontFamily"], combo.currentData())
-        self.assertEqual(bar.value(), 300)
+        self.assertEqual(combo.currentIndex(), index)
+        self.assertEqual(self.win.store.node(node["id"])["props"]["fontFamily"], font)
+        self.assertGreater(bar.value(), 300)
 
         rotation = self.win.store.node(node["id"])["rotation"]
         bar.setValue(120)

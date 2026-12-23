@@ -8,7 +8,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
@@ -350,6 +350,8 @@ class ScreenDialog(QDialog):
         outer.addWidget(header)
 
         scroll = QScrollArea(self)
+        self._wheel_panel = scroll
+        self._wheel_value_inputs = set()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -380,6 +382,13 @@ class ScreenDialog(QDialog):
             box.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             box.setMinimumHeight(32)
             box.setToolTip(f"{name}（64–8192 px）")
+            # 与右侧属性面板一致：悬停滚轮只滚对话框，不偷偷改尺寸；点选后仍可用键盘/按钮改。
+            box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self._wheel_value_inputs.add(box)
+            box.installEventFilter(self)
+            if box.lineEdit() is not None:
+                self._wheel_value_inputs.add(box.lineEdit())
+                box.lineEdit().installEventFilter(self)
         custom_row.addWidget(make_field("宽度（px）", self.width_input, content), 1)
         times = QLabel("×", content)
         times.setObjectName("mutedText")
@@ -400,6 +409,23 @@ class ScreenDialog(QDialog):
         layout.addStretch(1)
         scroll.setWidget(content)
         outer.addWidget(scroll, 1)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Wheel and watched in getattr(self, "_wheel_value_inputs", set()):
+            pixels, angle = event.pixelDelta(), event.angleDelta()
+            if pixels.y() or pixels.x():
+                delta = float(pixels.y() or pixels.x())
+            elif angle.y() or angle.x():
+                lines = max(1, QApplication.wheelScrollLines())
+                delta = (angle.y() or angle.x()) / 120.0 * lines * 20
+            else:
+                delta = 0.0
+            bar = self._wheel_panel.verticalScrollBar()
+            if delta:
+                bar.setValue(bar.value() - round(delta))
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
 
     @staticmethod
     def _ratio_glyph_size(width: int, height: int) -> tuple[int, int]:

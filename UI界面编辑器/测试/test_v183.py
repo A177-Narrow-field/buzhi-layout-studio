@@ -190,9 +190,11 @@ class GuiV183Tests(unittest.TestCase):
     def tearDown(self):
         try:
             self.win.close()
-            self.pump(3)
+            # 路由滚轮用真实 QWindow；显式销毁避免 offscreen 把下一次滚轮送到上一个已关闭窗口。
+            self.win.deleteLater()
+            self.pump(8)
             QTest.qWait(30)
-            self.pump(2)
+            self.pump(3)
         finally:
             self._tmp.cleanup()
 
@@ -281,15 +283,28 @@ class GuiV183Tests(unittest.TestCase):
                 self.assertGreaterEqual(counts.get("QSlider", 0), 1)
                 self.assertGreaterEqual(counts.get("QSpinBox", 0), 2)
                 self.assertGreaterEqual(counts.get("QComboBox", 0), 1)
+                bar = inspector.scroll.verticalScrollBar()
                 for target in targets:
+                    # v1.9.2：必须走真实 QWindow 路由；直接 sendEvent 不会重现 Qt 在投递前
+                    # 自动把焦点交给 QComboBox 的行为，也就漏掉了用户实际遇到的改值。
+                    bar.setValue(max(0, bar.maximum() // 2))
+                    self.pump(2)
+                    inspector.scroll.ensureWidgetVisible(target, 50, 80)
+                    self.pump(4)
+                    self.win.canvas.setFocus(Qt.FocusReason.MouseFocusReason)
+                    self.pump(3)
                     self.assertFalse(target.hasFocus())
-                    point = QPoint(target.width() // 2, target.height() // 2)
-                    event = QWheelEvent(QPointF(point), QPointF(target.mapToGlobal(point)), QPoint(),
-                                        QPoint(0, -120), Qt.MouseButton.NoButton,
-                                        Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate, False)
-                    QApplication.sendEvent(target, event)
-                    self.pump(1)
+                    point = target.rect().center()
+                    window_point = QPointF(target.mapTo(self.win, point))
+                    self.assertTrue(self.win.rect().contains(window_point.toPoint()))
+                    before_bar = bar.value()
+                    delta = 120 if before_bar >= bar.maximum() else -120
+                    QTest.wheelEvent(self.win.windowHandle(), window_point, QPoint(0, delta), QPoint(),
+                                     Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate)
+                    self.pump(3)
                     self.assertEqual(self.win.store.doc, before, f"{type(target).__name__} 在未聚焦时被滚轮改了文档")
+                    self.assertFalse(target.hasFocus(), f"{type(target).__name__} 被滚轮抢走了焦点")
+                    self.assertNotEqual(bar.value(), before_bar, "属性面板没有接管这次滚轮")
                 self.assertEqual(self.win.store.selection, [node["id"]])
 
     def test_dragging_bottom_embedded_module_up_at_page_bottom_tracks_pointer_and_releases_cleanly(self):

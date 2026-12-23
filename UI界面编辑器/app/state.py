@@ -96,6 +96,9 @@ class EditorStore(QObject):
             "label": label,
             "before": self.snapshot(),
             "selection": list(self.selection),
+            # v1.9.2：本次连续编辑中途是否发过变化；回到起点时文档等于 before，
+            # live_edit 仍必须发出 changed 让最后一帧重绘，否则画面停在上一格直到点击。
+            "changed": False,
         }
 
     def live_edit(self, mutator, *, key: str | None = None, label: str = "编辑属性", reason: str = "property") -> bool:
@@ -107,7 +110,14 @@ class EditorStore(QObject):
         before = self.active_edit["before"]
         mutator(self.doc)
         if self.doc == before:
-            return False
+            # 滚下去再滚回原位置、把模块拖回原位、滑杆拉回起点时，状态已从上一帧
+            # 回到基线。文档无需新历史，但必须通知画布重绘最后一帧。连续同值调用不重复通知。
+            if not self.active_edit["changed"]:
+                return False
+            self.active_edit["changed"] = False
+            self.changed.emit(reason)
+            return True
+        self.active_edit["changed"] = True
         self.dirty = True
         self.changed.emit(reason)
         return True

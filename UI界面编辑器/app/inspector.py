@@ -12,7 +12,7 @@ import math
 from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QButtonGroup, QComboBox,
+from PySide6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QButtonGroup, QComboBox,
                                QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QScrollArea, QScrollBar, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
@@ -202,66 +202,46 @@ class Inspector(QWidget):
         self._install_wheel_guards()
 
     def _install_wheel_guards(self) -> None:
-        self._wheel_spin_edits = {}
-        # v1.6.6：多行属性文本在未点击聚焦时也不能滚动自身内容；滚轮应滚外层属性面板。
-        # QPlainTextEdit 的滚轮实际投递到 viewport（滚动条则是其子 QScrollBar），都要守卫。
-        self._wheel_text_edits = {}
+        """v1.9.2：属性值控件永远不响应滚轮，滚轮只滚检查器本身。
+
+        以前按 hasFocus() 决定是否允许改值，但 QComboBox 默认带 WheelFocus，
+        Qt 会在滚轮事件到达过滤器前先把焦点交给它；于是“悬停没点”也会改值，
+        聚焦过的数字框/滑杆/文本框也会继续误改。这里不再按焦点分支，全部统一拦截。
+        """
+        self._wheel_targets = set()
+
+        def guard(target) -> None:
+            if target is not None and target not in self._wheel_targets:
+                target.installEventFilter(self)
+                self._wheel_targets.add(target)
+
         for widget in self.content.findChildren(CommitTextEdit):
             for target in (widget, widget.viewport(), widget.verticalScrollBar(), widget.horizontalScrollBar()):
-                if target is not None:
-                    target.installEventFilter(self)
-                    self._wheel_text_edits[target] = widget
+                guard(target)
         for widget in self.content.findChildren(QWidget):
             if isinstance(widget, QScrollBar):
                 continue
             if isinstance(widget, (QAbstractSlider, QAbstractSpinBox)):
-                widget.installEventFilter(self)
+                guard(widget)
                 if isinstance(widget, QAbstractSpinBox) and widget.lineEdit() is not None:
-                    widget.lineEdit().installEventFilter(self)
-                    self._wheel_spin_edits[widget.lineEdit()] = widget
+                    guard(widget.lineEdit())
             elif isinstance(widget, QComboBox):
-                widget.installEventFilter(self)
+                guard(widget)
                 view = widget.view()
-                view.installEventFilter(self)
-                view.viewport().installEventFilter(self)
-
-    @staticmethod
-    def _wheel_adjusts_focused_control(watched) -> bool:
-        if isinstance(watched, QAbstractItemView):
-            return watched.isVisible()
-        if isinstance(watched, QComboBox):
-            return watched.hasFocus()
-        if isinstance(watched, QAbstractSpinBox):
-            edit = watched.lineEdit()
-            return watched.hasFocus() or (edit is not None and edit.hasFocus())
-        if isinstance(watched, QAbstractSlider):
-            return watched.hasFocus()
-        return False
+                for target in (view, view.viewport(), view.verticalScrollBar(), view.horizontalScrollBar()):
+                    guard(target)
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.Wheel:
-            text_edit = getattr(self, "_wheel_text_edits", {}).get(watched)
-            if text_edit is not None:
-                # 只有先点进这个文本域（光标在里面，或点过它自己的滚动条）才滚它自己的长文；
-                # 否则和外层面板共用滚轮，避免只是鼠标经过就把属性正文滚跑。
-                focus = QApplication.focusWidget()
-                if text_edit.hasFocus() or (focus is not None and (focus is text_edit or text_edit.isAncestorOf(focus))):
-                    return super().eventFilter(watched, event)
-            spin = getattr(self, "_wheel_spin_edits", {}).get(watched)
-            if spin is not None and watched.hasFocus():
-                QApplication.sendEvent(spin, event)
-                return True
-            if self._wheel_adjusts_focused_control(watched):
-                return super().eventFilter(watched, event)
-            angle = event.angleDelta().y()
-            pixels = event.pixelDelta().y()
-            if pixels:
-                delta = pixels
-            elif angle:
+        if event.type() == QEvent.Type.Wheel and watched in getattr(self, "_wheel_targets", set()):
+            angle, pixels = event.angleDelta(), event.pixelDelta()
+            # 只滚动外层面板，绝不改任何属性值或文本内部滚动位置。
+            if pixels.y() or pixels.x():
+                delta = float(pixels.y() or pixels.x())
+            elif angle.y() or angle.x():
                 lines = max(1, QApplication.wheelScrollLines())
-                delta = angle / 120.0 * lines * max(1, self.scroll.verticalScrollBar().singleStep())
+                delta = (angle.y() or angle.x()) / 120.0 * lines * max(1, self.scroll.verticalScrollBar().singleStep())
             else:
-                delta = 0
+                delta = 0.0
             bar = self.scroll.verticalScrollBar()
             if delta:
                 bar.setValue(bar.value() - round(delta))
@@ -557,6 +537,9 @@ class Inspector(QWidget):
             lambda _: self.store.mutate(self._make_mutator(scope, path, combo.currentData()), label, reason="property"))
         self._bind(combo, scope, path, "select")
         combo.setCursor(Qt.CursorShape.PointingHandCursor)
+        # QComboBox 默认是 WheelFocus：滚轮会让它抢焦点并闪绿边，看起来像“被选中”。
+        # 去掉 WheelFocus，只保留点击/键盘 Tab 聚焦；值更改仍靠点选菜单。
+        combo.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         return combo
 
     def _toggle_row(self, label_text: str, scope: str, path: str, tooltip: str = "") -> QWidget:
