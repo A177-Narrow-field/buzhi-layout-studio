@@ -885,8 +885,9 @@ class MainWindow(QMainWindow):
             None,
             ("导出布局 JSON（.cui.json）", self.export_json),
             None,
-            ("给 AI 的交接说明…", self.open_ai_dialog),
-            ("复制 AI 交接说明（含 JSON）", self.copy_ai_brief),
+            ("给 AI 的交接说明…（默认精简 · 省 token）", self.open_ai_dialog),
+            ("复制精简 AI 交接（有选区只交选区）", self.copy_compact_ai_brief),
+            ("复制完整 AI 交接说明（含 JSON）", self.copy_ai_brief),
         ]
         for item in actions:
             if item is None:
@@ -1374,13 +1375,26 @@ class MainWindow(QMainWindow):
 
     def open_ai_dialog(self) -> None:
         # 对话框只读且是模态的，无需复制整份工程（里面可能嵌着数MB自己的图片）。
-        dialog = AiHandoffDialog(self, self.store.doc, self.storage)
+        # 有选区时默认只交接选区及其内嵌子节点；用户仍可在窗内切回整个工程/完整版。
+        dialog = AiHandoffDialog(self, self.store.doc, self.storage, selected_ids=list(self.store.selection))
         dialog.exec()
+
+    def copy_compact_ai_brief(self) -> None:
+        """省 token 的一键复制：有选区只交接选区（含内嵌子节点），否则整个工程。"""
+        ids = list(self.store.selection) or None
+        try:
+            text = M.build_ai_compact(self.store.doc, selected_ids=ids)
+        except ValueError as exc:
+            self.show_toast(str(exc), 3000)
+            return
+        QApplication.clipboard().setText(text)
+        scope = f"仅选中 {len(ids)} 个节点（含内嵌子节点）" if ids else "整个工程"
+        self.show_toast(f"已复制精简 AI 交接 · {scope} · {len(text):,} 字符（无完整 JSON）", 3600)
 
     def copy_ai_brief(self) -> None:
         text = M.build_ai_brief(self.store.doc)
         QApplication.clipboard().setText(text)
-        self.show_toast("已复制 AI 交接说明（Markdown + 完整 JSON）", 3200)
+        self.show_toast("已复制完整 AI 交接说明（Markdown + 完整 JSON）", 3200)
 
     def copy_json(self) -> None:
         QApplication.clipboard().setText(json.dumps(self.store.doc, ensure_ascii=False, indent=2))

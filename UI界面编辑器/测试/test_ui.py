@@ -1146,34 +1146,39 @@ class DialogsPolishTests(GuiCase):
                 self.pump(2)
 
     def test_ai_handoff_opens_lazily_and_folds_big_preview_but_keeps_complete_copy(self):
-        # v1.3.1：用一张合成的大内嵌图dataURL模拟用户工程；开窗不生成/排版完整大JSON。
+        # 省 token：开窗默认只生成精简索引，不调用完整说明/JSON；完整数据仍按需保留。
         doc = M.normalise_document(M.create_blank_document("交接说明性能自测"))
         huge = "data:image/png;base64," + ("QUJD" * 4000)
         doc["screen"]["background"]["image"] = huge
         expected_full = M.build_ai_brief(doc)
         expected_pretty = json.dumps(doc, ensure_ascii=False, indent=2)
         self.assertGreater(len(expected_pretty), len(huge))
-        with mock.patch.object(DLG.M, "build_ai_brief", wraps=DLG.M.build_ai_brief) as brief_spy:
+        with mock.patch.object(DLG.M, "build_ai_compact", wraps=DLG.M.build_ai_compact) as compact_spy, \
+                mock.patch.object(DLG.M, "build_ai_brief", wraps=DLG.M.build_ai_brief) as brief_spy:
             dialog = DLG.AiHandoffDialog(self.win, doc, self.storage)
-            # 构造完但事件循环还没跑定时器：连摘要也尚未开始，绝不是先生成完整大JSON。
+            # 构造完但事件循环还没跑定时器：精简/完整说明都尚未开始，更不会先序列化完整 JSON。
+            self.assertEqual(compact_spy.call_count, 0)
             self.assertEqual(brief_spy.call_count, 0)
             self.assertEqual(dialog.brief_edit.toPlainText(), "")
             self.assertEqual(dialog.json_edit.toPlainText(), "")
             self.assertIsNone(dialog._pretty_json_cache)
+            self.assertTrue(dialog.compact_enabled)  # 推荐的精简版默认开
             self.pump(3)
-            # 首屏仅生成轻量摘要。
-            self.assertEqual(brief_spy.call_count, 1)
-            self.assertFalse(brief_spy.call_args.kwargs["include_json"])
-            self.assertEqual(dialog.brief_edit.toPlainText(), dialog.summary)
-            self.assertIn("这里是交接说明摘要", dialog.brief_edit.toPlainText())
-            self.assertNotIn(huge, dialog.brief_edit.toPlainText())
-            self.assertNotIn("## 5. 完整布局 JSON", dialog.brief_edit.toPlainText())
+            self.assertEqual(compact_spy.call_count, 1)
+            self.assertEqual(brief_spy.call_count, 0)
+            preview_compact = dialog.brief_edit.toPlainText()
+            self.assertEqual(preview_compact, dialog.compact_text)
+            self.assertIn("全工程节点索引", preview_compact)
+            self.assertNotIn(huge, preview_compact)
+            self.assertNotIn("## 5. 完整布局 JSON", preview_compact)
+            self.assertIn("精简版 · 整个工程", dialog.mode_info.text())
             self.assertEqual(dialog.json_edit.toPlainText(), "")
             self.assertIsNone(dialog._pretty_json_cache)
-            # 切到 JSON 页只生成可读预览：折叠超长dataURL，不构造完整大文本去排版。
+            # 切到 JSON 页只生成可读预览：折叠超长dataURL，不构造完整文本去排版，也不重算精简稿。
             dialog.tabs.setCurrentWidget(dialog.json_page)
             self.pump(3)
-            self.assertEqual(brief_spy.call_count, 1)
+            self.assertEqual(compact_spy.call_count, 1)
+            self.assertEqual(brief_spy.call_count, 0)
             self.assertIsNone(dialog._pretty_json_cache)
             preview = dialog.json_edit.toPlainText()
             self.assertNotIn(huge, preview)
@@ -1181,11 +1186,24 @@ class DialogsPolishTests(GuiCase):
             self.assertIn("仍使用完整数据", dialog.json_notice.text())
             folded = json.loads(preview)  # 预览本身仍是合法 JSON
             self.assertIn("预览已折叠", folded["screen"]["background"]["image"])
-            # 回到摘要不重复计算。
+            # 回到说明不重复计算；关精简开关才按需生成原有完整版摘要。
             dialog.tabs.setCurrentWidget(dialog.brief_edit)
             self.pump(2)
+            self.assertEqual(brief_spy.call_count, 0)
+            dialog.compact_switch.setChecked(False)
+            self.pump(2)
             self.assertEqual(brief_spy.call_count, 1)
-            # 真正复制/导出路径按需取完整数据：像素dataURL未删改，并由brief复用同一份pretty_json。
+            self.assertFalse(brief_spy.call_args.kwargs["include_json"])
+            self.assertEqual(dialog.brief_edit.toPlainText(), dialog.summary)
+            self.assertIn("这里是交接说明摘要", dialog.brief_edit.toPlainText())
+            self.assertNotIn(huge, dialog.brief_edit.toPlainText())
+            self.assertNotIn("## 5. 完整布局 JSON", dialog.brief_edit.toPlainText())
+            self.assertIn("完整摘要", dialog.mode_info.text())
+            dialog.compact_switch.setChecked(True)
+            self.pump(2)
+            self.assertEqual(compact_spy.call_count, 1)  # 同一范围走缓存
+            self.assertEqual(dialog.brief_edit.toPlainText(), preview_compact)
+            # 完整复制/导出路径仍按需取完整数据：高清图片dataURL未删改，并复用同一份pretty_json。
             self.assertEqual(dialog.brief, expected_full)
             self.assertIn(huge, dialog.brief)
             self.assertEqual(brief_spy.call_count, 2)
@@ -1194,6 +1212,69 @@ class DialogsPolishTests(GuiCase):
             dialog.reject()
             dialog.deleteLater()
             self.pump(2)
+
+    def test_ai_handoff_compact_scopes_selection_without_touching_project(self):
+        doc = M.normalise_document(M.create_blank_document("选区精简交接"))
+        first = C.create_node("label", {"name": "要交接的标题", "props": {"text": "只改这一条的文案"}})
+        second = C.create_node("shape", {"name": "不要带上的背景块", "style": {"fill": "#123456"}})
+        doc["nodes"] = [first, second]
+        before = copy.deepcopy(doc)
+        dialog = DLG.AiHandoffDialog(self.win, doc, self.storage, selected_ids=[first["id"]])
+        self.pump(3)
+        self.assertTrue(dialog.compact_enabled)
+        self.assertTrue(dialog.scope_switch.isEnabled())
+        self.assertTrue(dialog.selected_only)
+        self.assertEqual(dialog.scope_switch.isChecked(), True)
+        scoped = dialog.brief_edit.toPlainText()
+        self.assertIn("仅选中区域", scoped)
+        self.assertIn(first["id"], scoped)
+        self.assertNotIn(second["id"], scoped)
+        self.assertIn('"text":"只改这一条的文案"', scoped)
+        self.assertIn("精简版 · 仅选中", dialog.mode_info.text())
+        # 关范围只降到全工程“定位索引”，不会自动生成每个节点的 style/props。
+        dialog.scope_switch.setChecked(False)
+        self.pump(2)
+        whole = dialog.brief_edit.toPlainText()
+        self.assertIn("全工程节点索引", whole)
+        self.assertIn(second["id"], whole)
+        self.assertNotIn('"style":{"fill":"#123456"}', whole)
+        self.assertNotIn("## 5. 完整布局 JSON", whole)
+        dialog.scope_switch.setChecked(True)
+        self.pump(2)
+        self.assertEqual(dialog.brief_edit.toPlainText(), scoped)
+        # 再关精简则回到原有完整摘要；两条路径都只读，不改原工程/选择。
+        dialog.compact_switch.setChecked(False)
+        self.pump(2)
+        self.assertEqual(dialog.brief_edit.toPlainText(), dialog.summary)
+        self.assertIn("完整摘要", dialog.mode_info.text())
+        self.assertEqual(doc, before)
+        dialog.reject()
+        dialog.deleteLater()
+        self.pump(2)
+
+    def test_compact_copy_prefers_selection_and_never_replaces_full_json_copy(self):
+        ids = [node["id"] for node in self.win.store.doc["nodes"][:2]]
+        self.assertEqual(len(ids), 2)
+        before = copy.deepcopy(self.win.store.doc)
+        old_clip = QApplication.clipboard().text()
+        try:
+            self.win.store.set_selection([ids[0]], emit=False)
+            self.win.copy_compact_ai_brief()
+            copied = QApplication.clipboard().text()
+            self.assertIn("仅选中区域", copied)
+            self.assertIn(ids[0], copied)
+            self.assertNotIn(ids[1], copied)
+            self.assertNotIn('"format":"cuihom.ui-layout"', copied)
+            self.assertIn("仅选中", self.win.toast.text())
+            self.assertEqual(self.win.store.doc, before)
+            self.win.store.set_selection([], emit=False)
+            self.win.copy_compact_ai_brief()
+            self.assertIn("全工程节点索引", QApplication.clipboard().text())
+            self.assertIn("整个工程", self.win.toast.text())
+            self.assertEqual(self.win.store.doc, before)
+        finally:
+            QApplication.clipboard().setText(old_clip)
+            self.win.store.set_selection([], emit=False)
 
 
 if __name__ == "__main__":

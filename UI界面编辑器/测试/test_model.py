@@ -165,6 +165,80 @@ class NormaliseTests(unittest.TestCase):
         self.assertIn("```json\n" + pretty + "\n```", reused)
         self.assertEqual(reused, full)
 
+    def test_ai_compact_whole_is_index_and_selection_has_diff_fields_only(self):
+        # 省 token 交接：全工程只给定位索引；选中后只给该节点（及内嵌子节点）的精简差异字段。
+        scroll = C.create_node("scroll", {"name": "长页", "props": {"content": "正文" * 300}})
+        child = C.create_node("label", {"name": "长页内标签",
+                                         "props": {"text": "子节点正文" * 50}, "note": "子节点备注" * 30})
+        child["parentId"] = scroll["id"]  # create_node 不接收 parentId，按规范化格式补上内嵌关系
+        label = C.create_node("label", {"name": "主标题", "frame": {"x": 11, "y": 22, "width": 330, "height": 44},
+                                         "props": {"text": "标题" * 100, "color": "#123456", "fontSize": 31},
+                                         "note": "备注" * 90})
+        shape = C.create_node("shape", {"name": "背景块", "frame": {"x": 0, "y": 0, "width": 400, "height": 200},
+                                         "style": {"fill": "#abcdef", "fill2": "", "radius": 9}, "rotation": 15})
+        image = C.create_node("image", {"name": "占位图片"})
+        raw = M.create_blank_document("精简交接测试")
+        raw["meta"].update({"useCase": "用途" * 500, "description": "说明" * 500})
+        raw["nodes"] = [shape, label, scroll, child, image]
+        doc = M.normalise_document(raw)
+        image_node = next(n for n in doc["nodes"] if n["type"] == "image")
+        image_node["props"]["src"] = "data:image/png;base64," + "QUJD" * 5000
+        before = copy.deepcopy(doc)
+
+        index = M.build_ai_compact(doc)
+        self.assertIn("全工程节点索引", index)
+        self.assertNotIn("所选节点（精简 JSON Lines", index)
+        self.assertIn("不含样式/属性", index)
+        self.assertNotIn("```jsonl", index)
+        self.assertNotIn("QUJDQUJDQUJDQUJD", index)
+        self.assertNotIn("正文" * 100, index)  # 索引中的短备注/long text 被裁剪
+        index_lines = index.split("```text\n", 1)[1].split("\n```", 1)[0].splitlines()
+        self.assertEqual(len(index_lines), 5)
+        self.assertTrue(index_lines[0].startswith(shape["id"] + " | shape | "))
+        self.assertIn("旋转15°", index_lines[0])
+        self.assertNotIn('"style"', "\n".join(index_lines))
+
+        selected = M.build_ai_compact(doc, selected_ids=[label["id"]], max_note=20, max_text=30, max_meta=25)
+        self.assertIn("仅选中区域（含内嵌子节点）", selected)
+        self.assertIn("请求 1 个，实列 1/5 个节点", selected)
+        selected_lines = selected.split("```jsonl\n", 1)[1].split("\n```", 1)[0].splitlines()
+        self.assertEqual(len(selected_lines), 1)
+        item = json.loads(selected_lines[0])
+        self.assertEqual(item["id"], label["id"])
+        self.assertNotIn(shape["id"], selected)
+        self.assertEqual(item["frame"], [11, 22, 330, 44])
+        self.assertEqual(item["props"]["color"], "#123456")
+        self.assertEqual(item["props"]["fontSize"], 31)
+        self.assertTrue(item["props"]["text"].endswith("…"))
+        self.assertLessEqual(len(item["props"]["text"]), 30)
+        self.assertTrue(item["note"].endswith("…"))
+        self.assertLessEqual(len(item["note"]), 20)
+        self.assertNotIn("lineHeight", item["props"])  # 默认属性不重复写入
+        self.assertNotIn("style", item)  # label 的默认样式完全未改
+
+        nested = M.build_ai_compact(doc, selected_ids=[scroll["id"]])
+        nested_ids = [json.loads(line)["id"] for line in
+                      nested.split("```jsonl\n", 1)[1].split("\n```", 1)[0].splitlines()]
+        self.assertEqual(nested_ids, [scroll["id"], child["id"]])  # 内嵌子节点自动跟随，保持绘制顺序
+        self.assertIn("请求 1 个，实列 2/5 个节点", nested)
+        self.assertNotIn("正文" * 100, nested)
+
+        shape_item = json.loads(M.build_ai_compact(doc, selected_ids=[shape["id"]]).split("```jsonl\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(shape_item["rotation"], 15)
+        self.assertEqual(shape_item["style"]["fill"], "#abcdef")  # 只保留非默认差异，包括显式空 fill2
+        self.assertEqual(shape_item["style"]["fill2"], "")
+        self.assertNotIn("opacity", shape_item["style"])
+        image_text = M.build_ai_compact(doc, selected_ids=[image["id"]])
+        self.assertNotIn("QUJDQUJDQUJDQUJD", image_text)
+        self.assertIn("dataURL", image_text)
+        self.assertIn("已省略", image_text)
+
+        with self.assertRaises(ValueError):
+            M.build_ai_compact(doc, selected_ids=["不存在的节点"])
+        self.assertEqual(doc, before, "精简交接不能修改原工程")
+        self.assertGreater(len(selected), 0)
+        self.assertLess(len(index), len(M.build_ai_brief(doc, include_json=False)))
+
     def test_square_corner_and_button_hotkey_normalisation(self):
         # 直角是显式选择：即使旧工程/滑动值留着 radius>0，也必须画成四边方正。
         self.assertEqual([key for key, _label in C.CORNER_CHOICES], ["square", "round", "cut"])

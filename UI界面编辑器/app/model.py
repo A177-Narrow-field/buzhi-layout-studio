@@ -1154,3 +1154,151 @@ def build_ai_brief(doc: dict, *, include_json: bool = True, pretty_json: str | N
     else:
         lines += ["", "> 这里是交接说明摘要。完整布局 JSON 在「布局 JSON」页；「复制 AI 说明」与「导出 .md」仍包含说明和完整 JSON。", ""]
     return "\n".join(lines)
+
+
+def _compact_clip(value, limit: int) -> str:
+    """精简交接用：把长文字压成可读前缀；只影响这份副本，不改工程。"""
+    text = str(value)
+    limit = max(8, int(limit))
+    return text if len(text) <= limit else text[:max(1, limit - 1)] + "…"
+
+
+def _compact_value(value, max_text: int):
+    """递归裁剪过长字符串，避免把大段正文或 base64 再塞进精简交接。"""
+    if isinstance(value, str):
+        return _compact_clip(value, max_text)
+    if isinstance(value, list):
+        return [_compact_value(item, max_text) for item in value]
+    if isinstance(value, dict):
+        return {key: _compact_value(item, max_text) for key, item in value.items()}
+    return value
+
+
+def _compact_scope(doc: dict, selected_ids) -> tuple[list[dict], str]:
+    """返回交接范围。selected_ids=None 表示全工程；否则包含选中项及其内嵌子节点。"""
+    nodes = doc["nodes"]
+    if selected_ids is None:
+        return list(nodes), f"整个工程（{len(nodes)} 个节点）"
+    requested = list(selected_ids)
+    valid = {node["id"] for node in nodes}
+    wanted = {item for item in requested if item in valid}
+    if not wanted:
+        raise ValueError("没有有效的选中节点，不能生成仅选中区域的精简交接。")
+    # 长页内的子模块跟父节点一起交接；做成闭包，兼容以后多层嵌套。
+    changed = True
+    while changed:
+        changed = False
+        for node in nodes:
+            parent = node.get("parentId")
+            if parent in wanted and node["id"] not in wanted:
+                wanted.add(node["id"])
+                changed = True
+    chosen = [node for node in nodes if node["id"] in wanted]
+    return chosen, f"仅选中区域（含内嵌子节点）：请求 {len([x for x in requested if x in valid])} 个，实列 {len(chosen)}/{len(nodes)} 个节点"
+
+
+def build_ai_compact(doc: dict, *, selected_ids=None, max_note: int = 120,
+                     max_text: int = 180, max_meta: int = 360) -> str:
+    """给 AI 的省 token 精简交接。
+
+    两条路径互补，且都不会修改传入的 doc：
+    - 传入 selected_ids：只交接所选节点及其内嵌子节点，给出精简的 JSON Lines
+      差异字段（含 props/style），可直接做局部修改。
+    - 不传选区：给全工程概览 + 节点索引（id、类型、名称、位置、短备注），不展开
+      属性/样式，先让 AI 定位；要改哪个节点，就选中它再生成一次。
+    """
+    meta, screen = doc["meta"], doc["screen"]
+    nodes, scope = _compact_scope(doc, selected_ids)
+    detailed = selected_ids is not None
+    counts = {}
+    for node in nodes:
+        counts[node["type"]] = counts.get(node["type"], 0) + 1
+    summary = "、".join(f'{C.TYPE_META[t]["label"]} {counts[t]}' for t in C.TYPE_ORDER if t in counts) or "无节点"
+    bg = screen["background"]
+    if bg["type"] == "gradient":
+        bg_text = f'渐变 {bg["from"]}→{bg["to"]} {bg["angle"]}°'
+    elif bg["type"] == "solid":
+        bg_text = f'纯色 {bg["from"]}'
+    else:
+        bg_text = "透明"
+    if bg.get("image"):
+        bg_text += "；另有内嵌背景图（dataURL 已省略）"
+    lines = [
+        "# 布置工坊 · 精简 AI 交接（省 token）",
+        "",
+        "> **首要规则：只复刻界面样式，不还原参考图的内容。** 非 UI 素材用色块/骨架占位，不要重画插画/头像/缩略图。",
+        ("> 本稿只列所选节点编辑所需信息：**未出现的字段=默认值，未列出的节点不要改**；完整内容再按 id 定点读取原工程。" if detailed else
+         "> 本稿是全工程定位索引：**不含样式/属性**。先按 id/名称确定目标，再在画布选中目标生成精简交接；不要默认把整份 JSON 送入模型。"),
+        "",
+        "## 1. 工程与范围",
+        f'- 工程：{meta["name"]}',
+        f'- 用途：{_compact_clip(meta.get("useCase") or "（未填写）", max_meta)}',
+        f'- 说明：{_compact_clip(meta.get("description") or "（未填写）", max_meta)}',
+        f'- 画布：{screen["width"]} × {screen["height"]}，背景 {bg_text}。',
+        f'- 交接范围：{scope}。',
+        f'- 本稿节点：{len(nodes)} 个（{summary}）。',
+        "",
+        ("## 2. 所选节点（精简 JSON Lines；只含选区及内嵌子节点）" if detailed else
+         "## 2. 全工程节点索引（仅供定位：不含 props/style，改哪个就先选中它再生成精简交接）"),
+        ("```jsonl" if detailed else "```text"),
+    ]
+    for node in nodes:
+        ntype = node["type"]
+        f = node["frame"]
+        frame_list = [f["x"], f["y"], f["width"], f["height"]]
+        if not detailed:
+            def flat(value) -> str:
+                return str(value).replace("\r", " ").replace("\n", " ").replace("|", "／")
+            index = f'{flat(node["id"])} | {ntype} | {flat(_compact_clip(node["name"], 80))} | {flat(",".join(str(v) for v in frame_list))}'
+            if node.get("rotation", 0):
+                index += f' | 旋转{node["rotation"]}°'
+            if node.get("note"):
+                index += f' | {flat(_compact_clip(node["note"], min(48, max_note)))}'
+            lines.append(index)
+            continue
+        item = {"id": node["id"], "type": ntype, "name": node["name"],
+                "frame": frame_list}
+        rotation = node.get("rotation", 0)
+        if rotation:
+            item["rotation"] = rotation
+        if not node.get("visible", True):
+            item["visible"] = False
+        if node.get("locked"):
+            item["locked"] = True
+        if node.get("lockAspect"):
+            item["lockAspect"] = True
+        if node.get("parentId"):
+            item["parentId"] = node["parentId"]
+        if node.get("constraints") != C.create_node(ntype)["constraints"]:
+            item["constraints"] = node.get("constraints")
+        style_diff = {key: value for key, value in node["style"].items()
+                      if C.DEFAULT_STYLE[ntype].get(key) != value}
+        if style_diff:
+            item["style"] = style_diff
+        props_diff = {}
+        for key, value in node["props"].items():
+            if C.DEFAULT_PROPS[ntype].get(key) == value:
+                continue
+            if key == "src" and value:
+                props_diff[key] = f"<内嵌图片 dataURL，共 {len(value)} 字符，已省略>"
+            else:
+                props_diff[key] = _compact_value(value, max_text)
+        if props_diff:
+            item["props"] = props_diff
+        if node.get("note"):
+            item["note"] = _compact_clip(node["note"], max_note)
+        lines.append(json.dumps(item, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    lines += ["```", "", "## 3. 修改约定"]
+    if detailed:
+        lines += [
+            "- 用 `id` 定位；`frame` 简写为 `[x,y,w,h]`，对应原工程 `frame.x/y/width/height`；`style`/`props` 只列与默认值不同的字段。",
+            "- 改文字→`props.text` 或 `props.label`；改色→`style.fill/fill2`；移动/缩放→`frame`。保持 id 唯一，颜色用 `#RRGGBB`/`#RRGGBBAA`，字体只取 sans/serif/mono。",
+            f"- 备注最多 {max_note} 字、长文本最多 {max_text} 字、meta 最多 {max_meta} 字；这是给 AI 的摘要，不是可重新导入的完整 JSON。",
+        ]
+    else:
+        lines += [
+            f"- 这份全工程稿只用于定位（索引的坐标是 `[x,y,w,h]`，备注最多 {min(48, max_note)} 字）；**先按 id/名称确定目标，再在画布选中目标生成精简交接**，不要把整份完整 JSON 直接送入模型。",
+            "- 只有改文字/颜色/尺寸等具体字段时，才需要选中节点后的差异字段；需要其它未选节点或完整备注，再按 id 定点读取原工程。",
+        ]
+    lines.append("")
+    return "\n".join(lines)

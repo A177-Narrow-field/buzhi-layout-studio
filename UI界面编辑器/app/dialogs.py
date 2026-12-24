@@ -490,7 +490,7 @@ class ScreenDialog(QDialog):
 
 
 class AiHandoffDialog(QDialog):
-    def __init__(self, parent, doc: dict, storage: Storage):
+    def __init__(self, parent, doc: dict, storage: Storage, *, selected_ids=None, compact: bool = True):
         super().__init__(parent)
         self.doc = doc
         self.storage = storage
@@ -498,22 +498,56 @@ class AiHandoffDialog(QDialog):
         self._pretty_json_cache: str | None = None
         self._display_json_cache: str | None = None
         self._brief: str | None = None
+        self._compact_cache: dict[tuple[str, ...] | None, str] = {}
         self._summary_loaded = False
         self._json_loaded = False
+        # 只保留当前 doc 里真实存在的选区，并带上长页内嵌子节点；开窗后选区不会变化（模态）。
+        valid = {node["id"] for node in doc.get("nodes", [])}
+        if selected_ids and any(item in valid for item in selected_ids):
+            self._selected_ids = [node["id"] for node in M._compact_scope(doc, list(selected_ids))[0]]
+        else:
+            self._selected_ids = []
         self.setObjectName("appDialog")
         self.setWindowTitle("AI 交接说明 · 布置工坊")
         self.setModal(True)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
-        self.resize(920, 720)
-        self.setMinimumSize(720, 520)
+        self.resize(960, 740)
+        self.setMinimumSize(760, 540)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(22, 18, 22, 16)
         outer.setSpacing(11)
         header = QHBoxLayout()
-        title_box, _ = _title_block("AI 交接说明", "把结构化布局交给 AI：它能看到每个模块的用途、位置、约束、颜色、文字和交互说明。", self)
+        title_box, _ = _title_block("AI 交接说明", "默认只给编辑所需的精简信息，省 token；需要时再切完整版。首屏不生成完整 JSON。", self)
         header.addWidget(title_box, 1)
         outer.addLayout(header)
+
+        # 两个独立开关：精简版减少字段/备注长度；仅选中把交接范围限制到选区（含内嵌子节点）。
+        options = QWidget(self)
+        options_row = QHBoxLayout(options)
+        options_row.setContentsMargins(0, 0, 0, 0)
+        options_row.setSpacing(7)
+        self.compact_switch = ToggleSwitch(bool(compact), options)
+        self.compact_switch.setAccessibleName("省 token 精简版")
+        self.compact_switch.setToolTip("默认开。只输出差异字段（未列=默认）、短备注和简短约定，不生成完整 JSON；省 token，适合先让 AI 理解或做局部修改。")
+        options_row.addWidget(self.compact_switch)
+        options_title = QLabel("省 token 精简版（推荐）", options)
+        options_row.addWidget(options_title)
+        options_row.addSpacing(16)
+        self.scope_switch = ToggleSwitch(bool(self._selected_ids), options)
+        self.scope_switch.setEnabled(bool(self._selected_ids))
+        self.scope_switch.setAccessibleName("仅交接选中节点")
+        self.scope_switch.setToolTip("有选中节点时默认开。只交接选中的节点及其内嵌子节点；不改变画布选择，也不会删除或隐藏其它节点。")
+        options_row.addWidget(self.scope_switch)
+        scope_title = f"仅选中节点（已选 {len(self._selected_ids)} 个）" if self._selected_ids else "仅选中节点（先在画布选中）"
+        self.scope_label = QLabel(scope_title, options)
+        options_row.addWidget(self.scope_label)
+        options_row.addStretch(1)
+        self.mode_info = QLabel("", options)
+        options_row.addWidget(self.mode_info)
+        outer.addWidget(options)
+        self.compact_switch.toggled.connect(self._on_delivery_mode_changed)
+        self.scope_switch.toggled.connect(self._on_delivery_mode_changed)
 
         # 先显示窗口：说明摘要按需排版，JSON 页只在第一次切换时生成折叠了超长字符串的预览。
         # 自己的大背景图/透明图(dataURL)可能让完整JSON达数MB，不能开窗时同时塞进两个文本控件，
@@ -530,7 +564,7 @@ class AiHandoffDialog(QDialog):
         json_layout = QVBoxLayout(self.json_page)
         json_layout.setContentsMargins(10, 10, 10, 10)
         json_layout.setSpacing(8)
-        self.json_notice = QLabel("预览已折叠超长文本和内嵌图片数据，阅读更顺滑；「只复制 JSON」「复制 AI 说明」及「导出 .md」仍使用完整数据，可直接导入或交给 AI。", self.json_page)
+        self.json_notice = QLabel("这里预览的是完整工程 JSON（仅折叠超长字符串方便阅读），不受上方精简/选中范围影响。完整版复制与导出仍使用完整数据、未删改，可直接导入或交给 AI。", self.json_page)
         self.json_notice.setObjectName("aiNotice")
         self.json_notice.setWordWrap(True)
         json_layout.addWidget(self.json_notice)
@@ -540,31 +574,47 @@ class AiHandoffDialog(QDialog):
         self.json_edit.setUndoRedoEnabled(False)
         self.json_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         json_layout.addWidget(self.json_edit, 1)
-        self.tabs.addTab(self.brief_edit, "AI 说明（Markdown · 摘要）")
-        self.tabs.addTab(self.json_page, "布局 JSON（预览）")
+        self.tabs.addTab(self.brief_edit, "AI 说明（精简推荐）")
+        self.tabs.addTab(self.json_page, "布局 JSON（完整工程预览）")
         self.tabs.currentChanged.connect(self._on_tab_changed)
         outer.addWidget(self.tabs, 1)
 
+        # 第一排：推荐的精简交接，默认遵守范围开关；第二排才是完整 Markdown/JSON。
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.copy_brief_btn = QPushButton("复制 AI 说明（含 JSON）", self)
-        self.copy_brief_btn.setObjectName("primaryButton")
+        self.copy_compact_btn = QPushButton("复制精简交接（省 token）", self)
+        self.copy_compact_btn.setObjectName("primaryButton")
+        self.copy_compact_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.copy_compact_btn.clicked.connect(self._copy_compact)
+        row.addWidget(self.copy_compact_btn)
+        self.export_compact_btn = QPushButton("导出精简 .md", self)
+        self.export_compact_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_compact_btn.clicked.connect(self._export_compact_md)
+        row.addWidget(self.export_compact_btn)
+        row.addStretch(1)
+        compact_tip = QLabel("未出现字段=默认值；不输出完整 JSON", self)
+        row.addWidget(compact_tip)
+        outer.addLayout(row)
+
+        row2 = QHBoxLayout()
+        row2.setSpacing(8)
+        self.copy_brief_btn = QPushButton("复制完整说明（含 JSON）", self)
         self.copy_brief_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.copy_brief_btn.clicked.connect(self._copy_brief)
-        row.addWidget(self.copy_brief_btn)
-        copy_json_btn = QPushButton("只复制 JSON", self)
-        copy_json_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        copy_json_btn.clicked.connect(self._copy_json)
-        row.addWidget(copy_json_btn)
-        export_btn = QPushButton("导出 .md", self)
-        export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        export_btn.clicked.connect(self._export_md)
-        row.addWidget(export_btn)
-        row.addStretch(1)
+        row2.addWidget(self.copy_brief_btn)
+        self.copy_json_btn = QPushButton("只复制完整 JSON", self)
+        self.copy_json_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.copy_json_btn.clicked.connect(self._copy_json)
+        row2.addWidget(self.copy_json_btn)
+        self.export_btn = QPushButton("导出完整 .md", self)
+        self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_md)
+        row2.addWidget(self.export_btn)
+        row2.addStretch(1)
         close_btn = QPushButton("关闭", self)
         close_btn.clicked.connect(self.reject)
-        row.addWidget(close_btn)
-        outer.addLayout(row)
+        row2.addWidget(close_btn)
+        outer.addLayout(row2)
         QTimer.singleShot(0, self._ensure_summary_loaded)
 
     @property
@@ -573,6 +623,26 @@ class AiHandoffDialog(QDialog):
         if self._summary is None:
             self._summary = M.build_ai_brief(self.doc, include_json=False)
         return self._summary
+
+    @property
+    def selected_only(self) -> bool:
+        return bool(self._selected_ids) and self.scope_switch.isChecked()
+
+    @property
+    def compact_enabled(self) -> bool:
+        return self.compact_switch.isChecked()
+
+    @property
+    def compact_text(self) -> str:
+        """当前范围的省 token 交接；同一范围只生成一次。"""
+        ids = tuple(self._selected_ids) if self.selected_only else None
+        if ids not in self._compact_cache:
+            self._compact_cache[ids] = M.build_ai_compact(self.doc, selected_ids=list(ids) if ids is not None else None)
+        return self._compact_cache[ids]
+
+    @property
+    def preview_text(self) -> str:
+        return self.compact_text if self.compact_enabled else self.summary
 
     @property
     def pretty_json(self) -> str:
@@ -607,11 +677,28 @@ class AiHandoffDialog(QDialog):
             self._brief = M.build_ai_brief(self.doc, pretty_json=self.pretty_json)
         return self._brief
 
+    def _update_mode_labels(self, text: str) -> None:
+        self.tabs.setTabText(0, "AI 说明（精简 · 省 token）" if self.compact_enabled else "AI 说明（完整摘要）")
+        scope = "仅选中" if self.selected_only else "整个工程"
+        mode = "精简版" if self.compact_enabled else "完整摘要"
+        self.mode_info.setText(f"{mode} · {scope} · {len(text):,} 字符")
+        self.mode_info.setToolTip("完整摘要只是开窗预览；点下方「复制完整说明（含 JSON）」才会附加完整工程 JSON。")
+        self.copy_compact_btn.setToolTip("复制精简 Markdown；当前范围：" + ("仅选中节点及内嵌子节点（含可编辑差异字段）" if self.selected_only else "全工程定位索引（不含样式/属性）"))
+
     def _ensure_summary_loaded(self) -> None:
         if self._summary_loaded:
             return
         self._summary_loaded = True
-        self.brief_edit.setPlainText(self.summary)
+        text = self.preview_text
+        self.brief_edit.setPlainText(text)
+        self._update_mode_labels(text)
+
+    def _on_delivery_mode_changed(self, *_args) -> None:
+        if not self._summary_loaded:
+            return
+        text = self.preview_text
+        self.brief_edit.setPlainText(text)
+        self._update_mode_labels(text)
 
     def _ensure_json_loaded(self) -> None:
         if self._json_loaded:
@@ -625,10 +712,30 @@ class AiHandoffDialog(QDialog):
         elif self.tabs.widget(index) is self.brief_edit:
             self._ensure_summary_loaded()
 
+    def _copy_compact(self) -> None:
+        QApplication.clipboard().setText(self.compact_text)
+        self.copy_compact_btn.setText("已复制精简交接 ✓")
+        QTimer.singleShot(1800, lambda: self.copy_compact_btn.setText("复制精简交接（省 token）"))
+
+    def _export_compact_md(self) -> None:
+        default_path = self.storage.default_export_file(self.doc["meta"]["name"], "-AI精简交接.md")
+        path, _ = QFileDialog.getSaveFileName(self, "导出精简 AI 交接", default_path, "Markdown 文件 (*.md);;所有文件 (*.*)")
+        if not path:
+            return
+        if not path.lower().endswith(".md"):
+            path += ".md"
+        try:
+            with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(self.compact_text)
+        except OSError as exc:
+            QMessageBox.warning(self, "导出失败", f"无法写入文件：\n{exc}")
+            return
+        QMessageBox.information(self, "导出成功", f"精简交接已导出到：\n{path}")
+
     def _copy_brief(self) -> None:
         QApplication.clipboard().setText(self.brief)
         self.copy_brief_btn.setText("已复制到剪贴板 ✓")
-        QTimer.singleShot(1800, lambda: self.copy_brief_btn.setText("复制 AI 说明（含 JSON）"))
+        QTimer.singleShot(1800, lambda: self.copy_brief_btn.setText("复制完整说明（含 JSON）"))
 
     def _copy_json(self) -> None:
         QApplication.clipboard().setText(self.pretty_json)
