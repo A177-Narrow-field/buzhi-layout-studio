@@ -1031,7 +1031,12 @@ class SettingsDialog(QDialog):
         self.update_title_label.setText(f"布置工坊 v{APP_VERSION}")
         if not result.get("has_update"):
             self._available_update = None
-            self._set_update_status(f"已是最新版本 v{latest}（当前 v{current}）。", "found")
+            if U.compare_versions(latest, current) < 0:
+                # 本地预览版/已安装的新版可能领先于 GitHub 上最新正式 Release；
+                # 此时不能把较旧的线上版本说成“已是最新版本”。
+                self._set_update_status(f"线上最新正式版 v{latest} 低于当前 v{current}（当前版本更新，无需更新）。", "found")
+            else:
+                self._set_update_status(f"已是最新版本 v{latest}（当前 v{current}）。", "found")
             return
         self._available_update = result
         self._set_update_status(f"发现新版本 v{latest}（当前 v{current}）。点「立即更新」自动下载、校验并安装，无需选择保存位置。", "found")

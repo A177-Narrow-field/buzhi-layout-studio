@@ -299,6 +299,21 @@ class UpdateDialogTests(unittest.TestCase):
         self.assertFalse(dialog.install_update_button.isVisible())
         self.assertEqual(dialog.check_update_button.text(), "重新检查")
 
+    def test_check_reports_when_current_version_is_newer_than_latest_release(self):
+        # 当前版可能比线上最新正式 Release 更新（如尚未发布/本地更新）；不能误称“已是最新版本”。
+        result = U.inspect_release(release_payload(tag="v1.9.3"), "1.10.0")
+        self.assertFalse(result["has_update"])
+        dialog = self.make_dialog(checker=lambda: result, can_self_update=True)
+        dialog.show()
+        dialog.check_update_button.click()
+        self.assertTrue(self.wait_until(lambda: "线上最新正式版 v1.9.3" in dialog.update_status.text()))
+        status = dialog.update_status.text()
+        self.assertIn("低于当前 v1.10.0", status)
+        self.assertIn("当前版本更新，无需更新", status)
+        self.assertNotIn("已是最新版本", status)
+        self.assertFalse(dialog.install_update_button.isVisible())
+        self.assertEqual(dialog.check_update_button.text(), "重新检查")
+
     def test_check_offline_error_is_gold_not_fatal_and_allows_retry(self):
         dialog = self.make_dialog(checker=lambda: {"ok": False, "current": APP_VERSION, "error": "连不上 GitHub：模拟断网"})
         dialog.show()
