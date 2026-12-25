@@ -693,6 +693,28 @@ def ungroup_nodes(doc: dict, ids) -> bool:
     return changed
 
 
+def embed_nodes(doc: dict, ids, parent_id: str, left: float, top: float) -> bool:
+    """把画布顶层的普通模块/完整组合一起移入长页正文，保留彼此相对位置和 groupId。
+
+    left/top 是这组模块包围盒左上角在长页正文内容坐标中的位置。长页自身或已内嵌的
+    模块不能再次嵌入；调用方负责先把 left/top 放进正文可见宽度。返回是否移动成功。
+    """
+    parent = get_node(doc, parent_id)
+    if parent is None or parent.get("type") != "scroll" or node_parent_id(parent):
+        return False
+    nodes = selected_nodes(doc, expand_group_ids(doc, ids))
+    if not nodes or any(node.get("type") == "scroll" or node_parent_id(node) for node in nodes):
+        return False
+    min_x = min(node["frame"]["x"] for node in nodes)
+    min_y = min(node["frame"]["y"] for node in nodes)
+    for node in nodes:
+        node["parentId"] = parent_id
+        node["frame"]["x"] = clean_number(left + node["frame"]["x"] - min_x, -100000, 100000)
+        node["frame"]["y"] = clean_number(top + node["frame"]["y"] - min_y, -100000, 100000)
+        clamp_embedded_frame(node, parent)
+    return True
+
+
 def rotated_corners(frame: dict, rotation) -> list[tuple[float, float]]:
     x, y, w, h = (float(frame[k]) for k in ("x", "y", "width", "height"))
     angle = float(rotation or 0)

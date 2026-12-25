@@ -1679,12 +1679,21 @@ class Inspector(QWidget):
             group_commands.append(("group", "组合为整体", "subtleButton"))
         if has_groups:
             group_commands.append(("ungroup", "取消组合", "subtleButton"))
+        can_embed = (all(n.get("type") != "scroll" and not n.get("parentId") and not n.get("locked", False)
+                         for n in nodes)
+                     and any(n.get("type") == "scroll" and not n.get("parentId")
+                             and n.get("visible", True) and not n.get("locked", False)
+                             for n in self.store.doc["nodes"]))
+        if can_embed:
+            group_commands.append(("embed_in_scroll", "移入长页…", "subtleButton"))
         if group_commands:
             self._add(self._action_buttons(group_commands))
-        self._hint("同组模块会一起选择、移动、复制和删除；要单独改文字、颜色或位置，请先取消组合（Ctrl+Shift+G）。"
-                   if all_grouped else
-                   ("可把按钮的背景、图标、文字等选中后「组合为整体」；组合后一起移动/复制，Ctrl+G。"
-                    if len(nodes) >= 2 else "选中多个同层级模块后可以组合为整体。"))
+        hint = ("同组模块会一起选择、移动、复制和删除；要单独改文字、颜色或位置，请先取消组合（Ctrl+Shift+G）。"
+                if all_grouped else
+                "可把按钮的背景、图标、文字等选中后「组合为整体」；组合后一起移动/复制，Ctrl+G。")
+        if can_embed:
+            hint += " 想把整组放进长页，点「移入长页…」或右键选目标长页，它会嵌入当前可见正文并保持组内相对位置。"
+        self._hint(hint)
 
         self._section("对齐所选模块")
         grid = QGridLayout()

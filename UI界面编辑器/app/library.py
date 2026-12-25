@@ -504,10 +504,18 @@ class LayerRow(QFrame):
         self.name_label = QLabel(elided, self)
         self.name_label.setObjectName("layerName")
         self.name_label.setProperty("hiddenNode", not node.get("visible", True))
-        self.name_label.setToolTip(f'{name_text} · 内嵌于长页「{parent_name}」，随页面滚动' if parent_name else name_text)
+        group_id = node.get("groupId")
+        self.name_label.setToolTip(self._name_tooltip(name_text, parent_name, group_id))
         self.name_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.name_label.setMinimumWidth(40)
         layout.addWidget(self.name_label, 1)
+        self.group_badge = None
+        if group_id:
+            self.group_badge = QLabel("组", self)
+            self.group_badge.setObjectName("groupBadge")
+            self.group_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.group_badge.setToolTip(f"属于组合 {group_id}；点击该成员会选中整组")
+            layout.addWidget(self.group_badge)
         visible = node.get("visible", True)
         locked = node.get("locked", False)
         self.eye_button = icon_button("eye" if visible else "eye-off", "隐藏图层" if visible else "显示图层",
@@ -554,11 +562,20 @@ class LayerRow(QFrame):
             for target in targets:
                 target[key] = value
 
+    @staticmethod
+    def _name_tooltip(name_text: str, parent_name: str, group_id: str | None) -> str:
+        parts = [name_text]
+        if group_id:
+            parts.append(f"属于组合 {group_id}，点任一成员会选中整组")
+        if parent_name:
+            parts.append(f'内嵌于长页「{parent_name}」，随页面滚动')
+        return " · ".join(parts)
+
     def sync_from_node(self, node: dict) -> None:
         """节点结构没变时原地刷新名称/可见/锁定，不重建整张列表（撤销属性时更平滑）。"""
         name_text = node["name"]
         self.name_label.setText(name_text if len(name_text) <= 21 else name_text[:20] + "…")
-        self.name_label.setToolTip(f'{name_text} · 内嵌于长页「{self.parent_name}」，随页面滚动' if self.parent_name else name_text)
+        self.name_label.setToolTip(self._name_tooltip(name_text, self.parent_name, node.get("groupId")))
         hidden = not node.get("visible", True)
         if bool(self.name_label.property("hiddenNode")) != hidden:
             self.name_label.setProperty("hiddenNode", hidden)
@@ -587,6 +604,7 @@ class LayersPanel(QWidget):
         super().__init__(parent)
         self.store = store
         self.rows: dict[str, LayerRow] = {}
+        self.group_buttons: dict[str, QPushButton] = {}
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -669,7 +687,39 @@ class LayersPanel(QWidget):
         scroll_value = self.scroll.verticalScrollBar().value()
         clear_layout(self.content_layout)
         self.rows = {}
+        self.group_buttons = {}
         nodes = self.store.doc["nodes"]
+        # 组合清单常驻图层页顶部：不必先点中画布，也能看见有哪些组合，并一键选中整组。
+        groups: dict[str, list[dict]] = {}
+        group_order: list[str] = []
+        for node in reversed(nodes):
+            group_id = node.get("groupId")
+            if not group_id:
+                continue
+            if group_id not in groups:
+                groups[group_id] = []
+                group_order.append(group_id)
+            groups[group_id].append(node)
+        if group_order:
+            group_head = QLabel(f"组合 · {len(group_order)} 组（点一下选中整组）", self.content)
+            group_head.setObjectName("hintText")
+            group_head.setContentsMargins(6, 5, 6, 2)
+            self.content_layout.addWidget(group_head)
+            for group_id in group_order:
+                members = groups[group_id]
+                names = [member["name"] for member in members]
+                primary = names[0] if len(names[0]) <= 12 else names[0][:11] + "…"
+                # 左栏很窄：按钮只显示首个成员，完整成员名单放悬停提示，避免把后面的字裁掉。
+                button = QPushButton(f"▣ {primary} · {len(members)} 项", self.content)
+                button.setObjectName("subtleButton")
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setToolTip(f"组合 {group_id}：{'、'.join(names)}。点击选中整组；Ctrl+Shift+G 取消组合。")
+                button.clicked.connect(lambda checked=False, gid=group_id: self._select_group(gid))
+                self.group_buttons[group_id] = button
+                self.content_layout.addWidget(button)
+            group_gap = QLabel("", self.content)
+            group_gap.setFixedHeight(3)
+            self.content_layout.addWidget(group_gap)
         for node, depth, parent_name in self._layer_nodes():
             row = LayerRow(node, self.store, self.content, depth=depth, parent_name=parent_name)
             row.set_selected(node["id"] in self.store.selection)
@@ -686,6 +736,11 @@ class LayersPanel(QWidget):
         self.count_label.setText(f"{len(nodes)} 个模块")
         self._update_buttons()
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(scroll_value))
+
+    def _select_group(self, group_id: str) -> None:
+        ids = [member["id"] for member in M.group_members(self.store.doc, group_id)]
+        if ids:
+            self.store.set_selection(ids)
 
     def update_selection(self) -> None:
         selected = set(self.store.selection)

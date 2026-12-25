@@ -1082,3 +1082,14 @@ QProgressBar#updateProgress::chunk {
     background-color: #74e2bd;
     border-radius: 3px;
 }
+
+/* 图层面板：属于平级组合的成员标记，与顶部组合清单一同显示。 */
+QLabel#groupBadge {
+    color: #8ceacc;
+    background-color: #17332e;
+    border: 1px solid #2d6558;
+    border-radius: 4px;
+    padding: 0px 3px;
+    font-size: 11px;
+    font-weight: 600;
+}

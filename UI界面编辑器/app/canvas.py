@@ -673,6 +673,35 @@ class CanvasView(QWidget):
                   QColor("#123a31"), QColor("#9cf6dc"))
         painter.restore()
 
+    def _selection_units(self, nodes: list[dict]) -> list[tuple[str | None, list[dict]]]:
+        """把选区拆成选择单位：组合是整组一个单位，普通模块各自一个单位。"""
+        grouped: dict[str, list[dict]] = {}
+        units: list[tuple[str | None, list[dict]]] = []
+        for node in nodes:
+            group_id = node.get("groupId")
+            if group_id:
+                if group_id not in grouped:
+                    grouped[group_id] = []
+                    units.append((group_id, grouped[group_id]))
+                grouped[group_id].append(node)
+            else:
+                units.append((None, [node]))
+        return units
+
+    def _group_widget_rect(self, nodes: list[dict]) -> QRectF:
+        """组合所有成员的屏幕外接框；旋转/内嵌成员都取其控件坐标外接框的并集。"""
+        parent = self._parent_of(nodes[0])
+        if parent is not None:
+            rect = self._child_widget_polygon(nodes[0]).boundingRect()
+            for node in nodes[1:]:
+                rect = rect.united(self._child_widget_polygon(node).boundingRect())
+            return rect
+        points = [self.doc_to_widget(QPointF(x, y)) for node in nodes
+                  for x, y in M.rotated_corners(node["frame"], node.get("rotation", 0))]
+        xs = [point.x() for point in points]
+        ys = [point.y() for point in points]
+        return QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
     def _paint_selection(self, painter: QPainter, canvas_rect: QRectF) -> None:
         if self.preview:
             return
@@ -680,67 +709,90 @@ class CanvasView(QWidget):
         if nodes:
             accent = QColor(theme.ACCENT)
             multi = len(nodes) > 1
-            for node in nodes:
-                rect = self.frame_to_widget(node["frame"])
-                hidden = not node.get("visible", True)
-                locked = node.get("locked", False)
-                parent = self._parent_of(node)
-                painter.save()
-                if parent is not None:
-                    # 内嵌模块的选框/手柄只能出现在父长页的可见正文视口内，随滚动一起被裁切。
-                    painter.setClipPath(self._scroll_body_widget_path(parent), Qt.ClipOperation.IntersectClip)
-                if hidden:
-                    color = QColor(130, 150, 160, 170)
-                    pen = QPen(color, 1.2, Qt.PenStyle.DashLine)
-                elif locked:
-                    color = QColor(theme.GOLD)
-                    pen = QPen(color, 1.5, Qt.PenStyle.DashLine)
-                elif multi:
-                    color = QColor("#1d6559")
-                    pen = QPen(color, 1.7)
-                else:
-                    color = accent
-                    pen = QPen(color, 1.5)
-                pen.setCosmetic(True)
-                painter.setPen(pen)
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                angle = float(node.get("rotation", 0) or 0)
-                if parent is not None:
-                    polygon = self._child_widget_polygon(node)
-                    painter.drawPolygon(polygon)
-                    if multi and not hidden and not locked:
-                        flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
-                        flow.setDashPattern([6.0, 6.0])
-                        flow.setDashOffset(-self._march_phase)
-                        flow.setCosmetic(True)
-                        painter.setPen(flow)
-                        painter.drawPolygon(polygon)
-                elif angle:
+            units = self._selection_units(nodes)
+            for group_id, unit in units:
+                if group_id and len(unit) > 1:
+                    # 组合是一个选择单位：只画包住全部成员的一个外框，不再逐个成员描边。
+                    rect = self._group_widget_rect(unit)
+                    parent = self._parent_of(unit[0])
+                    hidden = any(not n.get("visible", True) for n in unit)
+                    locked = any(n.get("locked", False) for n in unit)
                     painter.save()
-                    painter.translate(rect.center())
-                    painter.rotate(angle)
-                    local = QRectF(-rect.width() / 2, -rect.height() / 2, rect.width(), rect.height())
-                    painter.drawRect(local)
-                    if multi and not hidden and not locked:
-                        flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
-                        flow.setDashPattern([6.0, 6.0])
-                        flow.setDashOffset(-self._march_phase)
-                        flow.setCosmetic(True)
-                        painter.setPen(flow)
-                        painter.drawRect(local)
+                    if parent is not None:
+                        painter.setClipPath(self._scroll_body_widget_path(parent), Qt.ClipOperation.IntersectClip)
+                    if hidden:
+                        pen = QPen(QColor(130, 150, 160, 170), 1.3, Qt.PenStyle.DashLine)
+                    elif locked:
+                        pen = QPen(QColor(theme.GOLD), 1.7, Qt.PenStyle.DashLine)
+                    else:
+                        pen = QPen(accent, 1.9)
+                    pen.setCosmetic(True)
+                    painter.setPen(pen)
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawRect(rect.adjusted(-1.5, -1.5, 1.5, 1.5))
                     painter.restore()
-                else:
-                    painter.drawRect(rect)
-                    if multi and not hidden and not locked:
-                        flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
-                        flow.setDashPattern([6.0, 6.0])
-                        flow.setDashOffset(-self._march_phase)
-                        flow.setCosmetic(True)
-                        painter.setPen(flow)
+                    continue
+                for node in unit:
+                    rect = self.frame_to_widget(node["frame"])
+                    hidden = not node.get("visible", True)
+                    locked = node.get("locked", False)
+                    parent = self._parent_of(node)
+                    painter.save()
+                    if parent is not None:
+                        # 内嵌模块的选框/手柄只能出现在父长页的可见正文视口内，随滚动一起被裁切。
+                        painter.setClipPath(self._scroll_body_widget_path(parent), Qt.ClipOperation.IntersectClip)
+                    if hidden:
+                        color = QColor(130, 150, 160, 170)
+                        pen = QPen(color, 1.2, Qt.PenStyle.DashLine)
+                    elif locked:
+                        color = QColor(theme.GOLD)
+                        pen = QPen(color, 1.5, Qt.PenStyle.DashLine)
+                    elif multi:
+                        color = QColor("#1d6559")
+                        pen = QPen(color, 1.7)
+                    else:
+                        color = accent
+                        pen = QPen(color, 1.5)
+                    pen.setCosmetic(True)
+                    painter.setPen(pen)
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    angle = float(node.get("rotation", 0) or 0)
+                    if parent is not None:
+                        polygon = self._child_widget_polygon(node)
+                        painter.drawPolygon(polygon)
+                        if multi and not hidden and not locked:
+                            flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
+                            flow.setDashPattern([6.0, 6.0])
+                            flow.setDashOffset(-self._march_phase)
+                            flow.setCosmetic(True)
+                            painter.setPen(flow)
+                            painter.drawPolygon(polygon)
+                    elif angle:
+                        painter.save()
+                        painter.translate(rect.center())
+                        painter.rotate(angle)
+                        local = QRectF(-rect.width() / 2, -rect.height() / 2, rect.width(), rect.height())
+                        painter.drawRect(local)
+                        if multi and not hidden and not locked:
+                            flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
+                            flow.setDashPattern([6.0, 6.0])
+                            flow.setDashOffset(-self._march_phase)
+                            flow.setCosmetic(True)
+                            painter.setPen(flow)
+                            painter.drawRect(local)
+                        painter.restore()
+                    else:
                         painter.drawRect(rect)
-                if len(nodes) == 1 and node.get("visible", True) and not node.get("locked", False):
-                    self._paint_handles(painter, node)
-                painter.restore()
+                        if multi and not hidden and not locked:
+                            flow = QPen(QColor("#a6ffe6"), 1.7, Qt.PenStyle.CustomDashLine)
+                            flow.setDashPattern([6.0, 6.0])
+                            flow.setDashOffset(-self._march_phase)
+                            flow.setCosmetic(True)
+                            painter.setPen(flow)
+                            painter.drawRect(rect)
+                    if len(nodes) == 1 and node.get("visible", True) and not node.get("locked", False):
+                        self._paint_handles(painter, node)
+                    painter.restore()
 
         # 拖动时的对齐参考线
         if self.guides:
@@ -1079,6 +1131,78 @@ class CanvasView(QWidget):
         f = shown["frame"]
         m = DocumentRenderer.scroll_metrics(shown["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(parent))
         return QPointF(m["body"].width() / 2.0, m["body"].height() / 2.0 + m["offset"])
+
+    def _embed_targets(self) -> list[dict]:
+        return [node for node in self.store.doc["nodes"]
+                if node.get("type") == "scroll" and not node.get("parentId")
+                and node.get("visible", True) and not node.get("locked", False)]
+
+    def _can_embed_selection(self) -> bool:
+        nodes = self.store.selected_nodes()
+        return bool(nodes and self._embed_targets()
+                    and all(node.get("type") != "scroll" and not node.get("parentId")
+                            and not node.get("locked", False) for node in nodes))
+
+    def show_embed_scroll_menu(self) -> None:
+        """右侧「移入长页…」：在鼠标处列出可选顶层长页。"""
+        if self.preview:
+            return
+        if not self._can_embed_selection():
+            nodes = self.store.selected_nodes()
+            if any(node.get("parentId") for node in nodes):
+                self.toastRequested.emit("所选模块已经在长页里，不需要重复移入。")
+            elif any(node.get("type") == "scroll" for node in nodes):
+                self.toastRequested.emit("长页本身不能再嵌入另一个长页。")
+            elif any(node.get("locked", False) for node in nodes):
+                self.toastRequested.emit("所选模块已锁定，请先解锁再移入长页。")
+            else:
+                self.toastRequested.emit("当前工程没有可用的顶层长页，请先从模块库添加一个「长页」。")
+            return
+        menu = QMenu(self)
+        for parent in self._embed_targets():
+            name = parent["name"] if len(parent["name"]) <= 24 else parent["name"][:23] + "…"
+            action = menu.addAction(f'移入长页「{name}」')
+            action.triggered.connect(lambda checked=False, pid=parent["id"]: self.embed_selection_in_scroll(pid))
+        menu.exec(QCursor.pos())
+
+    def embed_selection_in_scroll(self, parent_id: str) -> None:
+        """把当前选中的顶层模块/完整组合塞进指定长页当前可见正文的中心。"""
+        if self.preview or not self.store.selection:
+            return
+        parent = self.store.node(parent_id)
+        ids = list(self.store.selection)
+        nodes = self.store.selected_nodes()
+        if parent is None or parent.get("type") != "scroll" or parent.get("parentId"):
+            self.toastRequested.emit("找不到目标长页，可能已被删除或移动。")
+            return
+        if parent.get("locked", False) or not parent.get("visible", True):
+            self.toastRequested.emit("目标长页被隐藏或锁定，请先在图层面板解锁/显示它。")
+            return
+        if any(node.get("type") == "scroll" for node in nodes):
+            self.toastRequested.emit("长页本身不能再嵌入另一个长页。")
+            return
+        if any(node.get("parentId") for node in nodes):
+            self.toastRequested.emit("所选模块已经在长页里，不需要重复移入。")
+            return
+        if any(node.get("locked", False) for node in nodes):
+            self.toastRequested.emit("所选模块已锁定，请先解锁再移入长页。")
+            return
+        point = self.scroll_center_content_point(parent)
+        min_x = min(float(node["frame"]["x"]) for node in nodes)
+        min_y = min(float(node["frame"]["y"]) for node in nodes)
+        max_x = max(float(node["frame"]["x"]) + float(node["frame"]["width"]) for node in nodes)
+        max_y = max(float(node["frame"]["y"]) + float(node["frame"]["height"]) for node in nodes)
+        width, height = max_x - min_x, max_y - min_y
+        f = parent["frame"]
+        metrics = DocumentRenderer.scroll_metrics(parent["props"], QRectF(0, 0, f["width"], f["height"]), self._children_of(parent))
+        body_width = float(metrics["body"].width())
+        left = round(point.x() - width / 2.0)
+        left = max(0, min(left, max(0, round(body_width - width)))) if width <= body_width else 0
+        top = max(0, round(point.y() - height / 2.0))
+        if self.store.mutate(lambda doc: M.embed_nodes(doc, ids, parent_id, left, top),
+                             f'移入长页「{parent["name"]}」', selection=ids, reason="structure"):
+            count = f"{len(ids)} 个模块" if len(ids) > 1 else "模块"
+            self.toastRequested.emit(f'已把{count}移入长页「{parent["name"]}」的当前可见正文；组内相对位置保留，可继续整组拖动。')
 
     def scroll_node_by(self, node_id: str, pixel_delta: float) -> bool:
         """按内容像素滚动指定长页；不吸附、不跳过任何区间，连续输入合并为一步撤销。"""
@@ -1764,6 +1888,12 @@ class CanvasView(QWidget):
                                   tip="同层级的多个模块（如按钮背景+图标+文字）一起选择、移动、复制、删除")
             if group_ids:
                 self._menu_action(menu, "取消组合", self.ungroup_selection, shortcut="Ctrl+Shift+G")
+            if self._can_embed_selection():
+                embed_menu = menu.addMenu("移入长页（嵌入正文）")
+                for parent in self._embed_targets():
+                    page_name = parent["name"] if len(parent["name"]) <= 24 else parent["name"][:23] + "…"
+                    action = embed_menu.addAction(f'长页「{page_name}」')
+                    action.triggered.connect(lambda checked=False, pid=parent["id"]: self.embed_selection_in_scroll(pid))
             if count >= 2 or group_ids:
                 menu.addSeparator()
             self._menu_action(menu, "置于顶层", self.bring_selection_to_front)

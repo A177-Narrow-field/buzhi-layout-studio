@@ -1443,6 +1443,8 @@ class MainWindow(QMainWindow):
             self.canvas.group_selection()
         elif command == "ungroup":
             self.canvas.ungroup_selection()
+        elif command == "embed_in_scroll":
+            self.canvas.show_embed_scroll_menu()
         elif command == "open_ai":
             self.open_ai_dialog()
         elif command == "copy_brief":
