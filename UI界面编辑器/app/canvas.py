@@ -101,6 +101,8 @@ class CanvasView(QWidget):
         self._shortcut("Ctrl+V", self.paste_clipboard)
         self._shortcut("Ctrl+D", self.duplicate_selection)
         self._shortcut("Ctrl+A", self.select_all)
+        self._shortcut("Ctrl+G", self.group_selection)
+        self._shortcut("Ctrl+Shift+G", self.ungroup_selection)
         self._shortcut("Ctrl+]", lambda: self.reorder_selection(1))
         self._shortcut("Ctrl+[", lambda: self.reorder_selection(-1))
         self._shortcut("Ctrl+=", lambda: self.zoom_by(1.15))
@@ -1754,6 +1756,16 @@ class CanvasView(QWidget):
             self._menu_action(menu, "粘贴", self.paste_clipboard, shortcut="Ctrl+V", enabled=self.clipboard is not None)
             self._menu_action(menu, f"删除所选 {count} 项" if count > 1 else "删除", self.delete_selected, shortcut="Delete")
             menu.addSeparator()
+            group_ids = {n.get("groupId") for n in nodes if n.get("groupId")}
+            already_grouped = (count >= 2 and len(group_ids) == 1
+                               and all(n.get("groupId") == next(iter(group_ids)) for n in nodes))
+            if count >= 2 and not already_grouped:
+                self._menu_action(menu, "组合为整体", self.group_selection, shortcut="Ctrl+G",
+                                  tip="同层级的多个模块（如按钮背景+图标+文字）一起选择、移动、复制、删除")
+            if group_ids:
+                self._menu_action(menu, "取消组合", self.ungroup_selection, shortcut="Ctrl+Shift+G")
+            if count >= 2 or group_ids:
+                menu.addSeparator()
             self._menu_action(menu, "置于顶层", self.bring_selection_to_front)
             self._menu_action(menu, "上移一层", lambda: self.reorder_selection(1), shortcut="Ctrl+]")
             self._menu_action(menu, "下移一层", lambda: self.reorder_selection(-1), shortcut="Ctrl+[")
@@ -2057,3 +2069,30 @@ class CanvasView(QWidget):
         if self.store.mutate(lambda doc: M.reorder_nodes(doc, ids, direction),
                              "上移一层" if direction > 0 else "下移一层", reason="layer"):
             self.toastRequested.emit("已上移一层" if direction > 0 else "已下移一层")
+
+    def group_selection(self) -> None:
+        """把同层级的多个模块组成一个整体；按钮的背景/图标/文字可一起移动与编辑。"""
+        if self.preview or len(self.store.selection) < 2:
+            return
+        ids = list(self.store.selection)
+        self.store.finish_edit()
+        try:
+            changed = self.store.mutate(lambda doc: M.group_nodes(doc, ids) is not None,
+                                        "组合模块", selection=ids, reason="structure")
+        except ValueError as exc:
+            self.toastRequested.emit(str(exc))
+            return
+        if changed:
+            self.toastRequested.emit(f"已组合 {len(self.store.selection)} 个模块 · 拖动任一成员会整体移动，Ctrl+Shift+G 可取消组合")
+        else:
+            self.toastRequested.emit("所选模块已经属于同一个组合")
+
+    def ungroup_selection(self) -> None:
+        if self.preview or not self.store.selection:
+            return
+        ids = list(self.store.selection)
+        if self.store.mutate(lambda doc: M.ungroup_nodes(doc, ids), "取消组合",
+                             selection=ids, reason="structure"):
+            self.toastRequested.emit(f"已取消组合，{len(ids)} 个模块恢复为可单独编辑")
+        else:
+            self.toastRequested.emit("所选模块不在任何组合里")

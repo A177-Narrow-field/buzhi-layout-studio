@@ -51,7 +51,8 @@ class EditorStore(QObject):
         for node_id in ids or []:
             if node_id in existing and node_id not in out:
                 out.append(node_id)
-        return out
+        # 组合是选择单位：点中/框选/粘贴到任一成员时，选区自动补上同组全部成员。
+        return M.expand_group_ids(self.doc, out)
 
     def set_selection(self, ids, emit: bool = True) -> bool:
         clean = self._valid_ids(ids)
@@ -63,8 +64,12 @@ class EditorStore(QObject):
         return True
 
     def toggle_selection(self, node_id: str) -> None:
-        if node_id in self.selection:
-            self.set_selection([i for i in self.selection if i != node_id])
+        node = self.node(node_id)
+        members = {item["id"] for item in M.group_members(self.doc, node.get("groupId", ""))} if node else set()
+        if not members:
+            members = {node_id}
+        if members.issubset(set(self.selection)):
+            self.set_selection([i for i in self.selection if i not in members])
         else:
             self.set_selection(self.selection + [node_id])
 

@@ -272,6 +272,11 @@ def normalise_node(raw_node, seen_ids: set | None = None) -> dict:
     parent_id = raw_node.get("parentId")
     if node_type != "scroll" and isinstance(parent_id, str) and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", parent_id) and parent_id != node_id:
         node["parentId"] = parent_id
+    # 可选组合关系：同一 groupId 的多个模块在编辑时作为一个整体选择/移动。它不是父子层级，
+    # 不改变节点自身坐标、类型或样式；旧工程没有该字段时不凭空写入。
+    group_id = raw_node.get("groupId")
+    if isinstance(group_id, str) and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", group_id) and group_id != node_id:
+        node["groupId"] = group_id
     return node
 
 
@@ -363,6 +368,7 @@ def normalise_document(raw) -> dict:
                 # v1.7.0：旧稿按当前旋转外接框收回顶部/左右边；未旋转时仍是 X∈[0,正文宽-W]、Y≥0。
                 # 顶层模块的负坐标语义不变；本身放不进正文的固定在最靠左的可见位置。
                 clamp_embedded_frame(node, by_id[parent_id])
+    _clean_group_memberships(nodes)
     return {
         "format": C.FORMAT,
         "version": C.FORMAT_VERSION,
@@ -605,6 +611,88 @@ def subtree_ids(doc: dict, ids) -> list[str]:
     return [node["id"] for node in doc.get("nodes", []) if node["id"] in wanted]
 
 
+# ---------------------------------------------------------------------------
+# 组合（平级逻辑编组，不新增可见节点）
+# ---------------------------------------------------------------------------
+
+def _clean_group_memberships(nodes: list[dict]) -> None:
+    """去掉不足两个成员或跨坐标层级的 groupId；只清理组合标记，不动模块内容。"""
+    by_group: dict[str, list[dict]] = {}
+    for node in nodes:
+        group_id = node.get("groupId")
+        if isinstance(group_id, str) and group_id:
+            by_group.setdefault(group_id, []).append(node)
+    broken = {group_id for group_id, members in by_group.items()
+              if len(members) < 2 or len({node_parent_id(node) for node in members}) != 1}
+    if not broken:
+        return
+    for node in nodes:
+        if node.get("groupId") in broken:
+            node.pop("groupId", None)
+
+
+def group_members(doc: dict, group_id: str) -> list[dict]:
+    """按绘制顺序返回同一组合的全部节点。"""
+    if not group_id:
+        return []
+    return [node for node in doc.get("nodes", []) if node.get("groupId") == group_id]
+
+
+def expand_group_ids(doc: dict, ids) -> list[str]:
+    """把选区中的任一组合成员补成完整组合；保留原输入顺序，再追加组内其他成员。"""
+    nodes = doc.get("nodes", [])
+    valid = {node["id"] for node in nodes}
+    out = []
+    for item in ids or []:
+        if item in valid and item not in out:
+            out.append(item)
+    group_ids = {node.get("groupId") for node in nodes if node["id"] in out and node.get("groupId")}
+    if group_ids:
+        for node in nodes:
+            if node.get("groupId") in group_ids and node["id"] not in out:
+                out.append(node["id"])
+    return out
+
+
+def group_nodes(doc: dict, ids) -> str | None:
+    """把同一层级的多个模块组成一个整体，返回新 groupId。
+
+    已属于组合的成员会带同组伙伴一起并入新组合（不支持嵌套组合）。若所选本来就恰好
+    是同一个完整组合则不修改并返回 None；不在同一父级/不足两个节点时抛出 ValueError。
+    """
+    expanded = set(expand_group_ids(doc, ids))
+    selected = [node for node in doc.get("nodes", []) if node["id"] in expanded]
+    if len(selected) < 2:
+        raise ValueError("至少选择两个同一层级的模块才能组合。")
+    if len({node_parent_id(node) for node in selected}) != 1:
+        raise ValueError("只能组合同一层级的模块：画布模块与长页内嵌模块不能混在一个组合里。")
+    common = {node.get("groupId") for node in selected}
+    if len(common) == 1 and next(iter(common)) is not None:
+        return None
+    existing = {node["id"] for node in doc.get("nodes", [])}
+    group_id = C.new_id("g")
+    while group_id in existing or any(node.get("groupId") == group_id for node in doc.get("nodes", [])):
+        group_id = C.new_id("g")
+    for node in selected:
+        node["groupId"] = group_id
+    return group_id
+
+
+def ungroup_nodes(doc: dict, ids) -> bool:
+    """取消所选节点涉及的组合；返回是否移除了至少一个组合标记。"""
+    valid = set(ids or [])
+    group_ids = {node.get("groupId") for node in doc.get("nodes", [])
+                 if node["id"] in valid and node.get("groupId")}
+    if not group_ids:
+        return False
+    changed = False
+    for node in doc.get("nodes", []):
+        if node.get("groupId") in group_ids:
+            node.pop("groupId", None)
+            changed = True
+    return changed
+
+
 def rotated_corners(frame: dict, rotation) -> list[tuple[float, float]]:
     x, y, w, h = (float(frame[k]) for k in ("x", "y", "width", "height"))
     angle = float(rotation or 0)
@@ -637,6 +725,7 @@ def delete_nodes(doc: dict, ids) -> list:
     # 删除长页会连同其内嵌页面内容一起删除；一次撤销整体恢复。
     wanted = set(subtree_ids(doc, ids))
     doc["nodes"] = [n for n in doc["nodes"] if n["id"] not in wanted]
+    _clean_group_memberships(doc["nodes"])
     return [n["id"] for n in doc["nodes"]]
 
 
@@ -656,10 +745,15 @@ def nudge_nodes(doc: dict, ids, dx: float, dy: float) -> None:
 
 
 def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:
-    wanted = set(ids)
+    wanted = set(expand_group_ids(doc, ids))
     selected = [node["id"] for node in doc["nodes"] if node["id"] in wanted]
     members = set(subtree_ids(doc, selected))
     id_map = {node["id"]: C.new_id("n") for node in doc["nodes"] if node["id"] in members}
+    group_counts = {}
+    for node in doc["nodes"]:
+        if node["id"] in members and node.get("groupId"):
+            group_counts[node["groupId"]] = group_counts.get(node["groupId"], 0) + 1
+    group_ids = {old: C.new_id("g") for old, count in group_counts.items() if count >= 2}
     copies = []
     selected_copies = []
     for node in list(doc["nodes"]):
@@ -668,6 +762,10 @@ def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:
         new_node = copy.deepcopy(node)
         new_node["id"] = id_map[node["id"]]
         new_node["name"] = (node["name"] + " 副本")[:80]
+        if node.get("groupId") in group_ids:
+            new_node["groupId"] = group_ids[node["groupId"]]
+        else:
+            new_node.pop("groupId", None)
         if node_parent_id(node) in id_map:
             # 长页副本里的子模块：跟随新长页，保留在页面内的相对位置。
             new_node["parentId"] = id_map[node_parent_id(node)]
@@ -682,7 +780,7 @@ def duplicate_nodes(doc: dict, ids, offset: float = 16) -> list:
 
 
 def copy_payload(doc: dict, ids) -> dict | None:
-    nodes = selected_nodes(doc, ids)
+    nodes = selected_nodes(doc, expand_group_ids(doc, ids))
     if not nodes:
         return None
     roots = [n for n in nodes if not node_parent_id(n)]
@@ -709,11 +807,20 @@ def paste_payload(doc: dict, payload: dict, cascade: int = 0) -> list:
     saved_nodes = payload["nodes"]
     delta = 18 * (cascade + 1)
     id_map = {saved["id"]: C.new_id("n") for saved in saved_nodes}
+    group_counts = {}
+    for saved in saved_nodes:
+        if saved.get("groupId"):
+            group_counts[saved["groupId"]] = group_counts.get(saved["groupId"], 0) + 1
+    group_ids = {old: C.new_id("g") for old, count in group_counts.items() if count >= 2}
     new_ids = []
     for saved in saved_nodes:
         item = copy.deepcopy(saved)
         old_id = item["id"]
         item["id"] = id_map[old_id]
+        if saved.get("groupId") in group_ids:
+            item["groupId"] = group_ids[saved["groupId"]]
+        else:
+            item.pop("groupId", None)
         parent_id = node_parent_id(item)
         if parent_id in id_map:
             # 复制出的子模块挂到新的父长页副本下，保持页面内坐标。
@@ -831,6 +938,11 @@ def instantiate_nodes(template_nodes, doc: dict, cascade_step: int = 0, center_c
     if not template_nodes:
         return []
     source = copy.deepcopy(template_nodes)
+    source_group_counts = {}
+    for item in source:
+        if item.get("groupId"):
+            source_group_counts[item["groupId"]] = source_group_counts.get(item["groupId"], 0) + 1
+    group_ids = {old: C.new_id("g") for old, count in source_group_counts.items() if count >= 2}
     roots = [n for n in source if not node_parent_id(n)] or source
     min_x = min(n["frame"]["x"] for n in roots)
     min_y = min(n["frame"]["y"] for n in roots)
@@ -856,6 +968,10 @@ def instantiate_nodes(template_nodes, doc: dict, cascade_step: int = 0, center_c
         old_id = item.get("id") if isinstance(item.get("id"), str) else node["id"]
         id_map[old_id] = C.new_id("n")
         node["id"] = id_map[old_id]
+        if node.get("groupId") in group_ids:
+            node["groupId"] = group_ids[node["groupId"]]
+        else:
+            node.pop("groupId", None)
         if not node_parent_id(node):
             node["frame"]["x"] = clean_number(bx + node["frame"]["x"] - min_x, -100000, 100000)
             node["frame"]["y"] = clean_number(by + node["frame"]["y"] - min_y, -100000, 100000)
@@ -881,11 +997,20 @@ def relative_nodes(doc: dict, ids) -> tuple[list, dict] | tuple[None, None]:
         return None, None
     nodes = []
     id_map = {}
+    group_counts = {}
+    for item in payload["nodes"]:
+        if item.get("groupId"):
+            group_counts[item["groupId"]] = group_counts.get(item["groupId"], 0) + 1
+    group_ids = {old: C.new_id("g") for old, count in group_counts.items() if count >= 2}
     for item in payload["nodes"]:
         old_id = item["id"]
         item["id"] = C.new_id("n")
         id_map[old_id] = item["id"]
         item["constraints"] = {"h": "left", "v": "top"}
+        if item.get("groupId") in group_ids:
+            item["groupId"] = group_ids[item["groupId"]]
+        else:
+            item.pop("groupId", None)
         nodes.append(item)
     for item in nodes:
         parent_id = node_parent_id(item)
@@ -1132,6 +1257,8 @@ def build_ai_brief(doc: dict, *, include_json: bool = True, pretty_json: str | N
                   f'- 对齐约束：水平={_CONSTRAINT_ZH["h"][node["constraints"]["h"]]}；垂直={_CONSTRAINT_ZH["v"][node["constraints"]["v"]]}；锁定宽高比={"是" if node.get("lockAspect") else "否"}。',
                   f'- 内容：{_describe_content(node)}',
                   f'- 样式要点：{_describe_style(node)}']
+        if node.get("groupId"):
+            lines.append(f'- 所属组合：`{node["groupId"]}`（同组节点是一个整体；不是父子节点，坐标仍各自独立）。')
         if node.get("locked"):
             lines.append("- 状态：已锁定（编辑器中不可拖动）。")
         if node.get("note"):
@@ -1147,6 +1274,8 @@ def build_ai_brief(doc: dict, *, include_json: bool = True, pretty_json: str | N
               "- 要改文字、颜色、尺寸：优先修改对应节点的 props / style / frame；要新增模块：往 nodes 末尾加一个符合字段约定的节点。",
               "- 修改后请保持 format、version、节点 id 唯一；颜色用 #RRGGBB 或 #RRGGBBAA；fontFamily 取 sans / serif / mono。",
               "- 若你的环境能运行 Python，可以调用 `app.model.normalise_document(doc)` 校验，再用 `app.painting.DocumentRenderer.render_to_image` 导出预览图。"]
+    if any(node.get("groupId") for node in nodes):
+        lines.append("- 组合：相同 groupId 的节点属于同一组合（例如一个按钮的背景、图标、文字），删除、复制、移动或整体理解时应一起处理；它不是父子层级，不改变坐标或绘制顺序，取消组合只需删除这些节点的 groupId。")
     if include_json:
         if pretty_json is None:
             pretty_json = json.dumps(doc, ensure_ascii=False, indent=2)
@@ -1175,7 +1304,7 @@ def _compact_value(value, max_text: int):
 
 
 def _compact_scope(doc: dict, selected_ids) -> tuple[list[dict], str]:
-    """返回交接范围。selected_ids=None 表示全工程；否则包含选中项及其内嵌子节点。"""
+    """返回交接范围。selected_ids=None 表示全工程；否则包含整组、选中项及其内嵌子节点。"""
     nodes = doc["nodes"]
     if selected_ids is None:
         return list(nodes), f"整个工程（{len(nodes)} 个节点）"
@@ -1184,17 +1313,20 @@ def _compact_scope(doc: dict, selected_ids) -> tuple[list[dict], str]:
     wanted = {item for item in requested if item in valid}
     if not wanted:
         raise ValueError("没有有效的选中节点，不能生成仅选中区域的精简交接。")
-    # 长页内的子模块跟父节点一起交接；做成闭包，兼容以后多层嵌套。
+    # 组合不能只交接一半；选中任一成员时整组带上。长页内嵌子节点也随父节点一起交接。
     changed = True
     while changed:
         changed = False
+        group_ids = {node.get("groupId") for node in nodes
+                     if node["id"] in wanted and node.get("groupId")}
         for node in nodes:
-            parent = node.get("parentId")
-            if parent in wanted and node["id"] not in wanted:
+            if node["id"] in wanted:
+                continue
+            if node.get("parentId") in wanted or (node.get("groupId") and node.get("groupId") in group_ids):
                 wanted.add(node["id"])
                 changed = True
     chosen = [node for node in nodes if node["id"] in wanted]
-    return chosen, f"仅选中区域（含内嵌子节点）：请求 {len([x for x in requested if x in valid])} 个，实列 {len(chosen)}/{len(nodes)} 个节点"
+    return chosen, f"仅选中区域（含内嵌子节点）+ 自动带上完整组合：请求 {len([x for x in requested if x in valid])} 个，实列 {len(chosen)}/{len(nodes)} 个节点"
 
 
 def build_ai_compact(doc: dict, *, selected_ids=None, max_note: int = 120,
@@ -1210,6 +1342,7 @@ def build_ai_compact(doc: dict, *, selected_ids=None, max_note: int = 120,
     meta, screen = doc["meta"], doc["screen"]
     nodes, scope = _compact_scope(doc, selected_ids)
     detailed = selected_ids is not None
+    has_groups = any(node.get("groupId") for node in nodes)
     counts = {}
     for node in nodes:
         counts[node["type"]] = counts.get(node["type"], 0) + 1
@@ -1252,6 +1385,8 @@ def build_ai_compact(doc: dict, *, selected_ids=None, max_note: int = 120,
             index = f'{flat(node["id"])} | {ntype} | {flat(_compact_clip(node["name"], 80))} | {flat(",".join(str(v) for v in frame_list))}'
             if node.get("rotation", 0):
                 index += f' | 旋转{node["rotation"]}°'
+            if node.get("groupId"):
+                index += f' | 组:{node["groupId"]}'
             if node.get("note"):
                 index += f' | {flat(_compact_clip(node["note"], min(48, max_note)))}'
             lines.append(index)
@@ -1269,6 +1404,8 @@ def build_ai_compact(doc: dict, *, selected_ids=None, max_note: int = 120,
             item["lockAspect"] = True
         if node.get("parentId"):
             item["parentId"] = node["parentId"]
+        if node.get("groupId"):
+            item["groupId"] = node["groupId"]
         if node.get("constraints") != C.create_node(ntype)["constraints"]:
             item["constraints"] = node.get("constraints")
         style_diff = {key: value for key, value in node["style"].items()
@@ -1300,5 +1437,7 @@ def build_ai_compact(doc: dict, *, selected_ids=None, max_note: int = 120,
             f"- 这份全工程稿只用于定位（索引的坐标是 `[x,y,w,h]`，备注最多 {min(48, max_note)} 字）；**先按 id/名称确定目标，再在画布选中目标生成精简交接**，不要把整份完整 JSON 直接送入模型。",
             "- 只有改文字/颜色/尺寸等具体字段时，才需要选中节点后的差异字段；需要其它未选节点或完整备注，再按 id 定点读取原工程。",
         ]
+    if has_groups:
+        lines.append("- 相同 `groupId` / 索引中的「组:…」表示同一组合（可由多个模块拼成一个按钮等）；复制、移动、删除或让 AI 理解时应整组处理。组合只是平级逻辑关系，不改变坐标、绘制顺序或父子归属。")
     lines.append("")
     return "\n".join(lines)

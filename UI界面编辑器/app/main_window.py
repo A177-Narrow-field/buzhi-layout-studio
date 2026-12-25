@@ -1439,6 +1439,10 @@ class MainWindow(QMainWindow):
         elif command == "delete":
             self.canvas.setFocus()
             self.canvas.delete_selected()
+        elif command == "group":
+            self.canvas.group_selection()
+        elif command == "ungroup":
+            self.canvas.ungroup_selection()
         elif command == "open_ai":
             self.open_ai_dialog()
         elif command == "copy_brief":

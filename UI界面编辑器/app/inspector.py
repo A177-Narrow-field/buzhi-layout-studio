@@ -143,7 +143,8 @@ class Inspector(QWidget):
                     self.rebuild()
             # 选择变化时由紧接着的 selectionChanged 只重建一次。
             return
-        if reason in ("load", "all", "layer"):
+        if reason in ("load", "all", "layer", "structure"):
+            # structure 也可能不改变选区（例如把已选模块组合/取消组合）：仍须重建右侧面板。
             self.rebuild()
         elif current == self._built_selection:
             node = self.store.node(current[0]) if len(current) == 1 else None
@@ -1664,12 +1665,26 @@ class Inspector(QWidget):
     # ------------------------------------------------------------------ 多选
     def _build_multi(self, nodes: list[dict]) -> None:
         ids = [n["id"] for n in nodes]
-        self.header_title.setText(f"已选 {len(nodes)} 项")
-        self.header_badge.setText("多选")
+        group_ids = {n.get("groupId") for n in nodes if n.get("groupId")}
+        has_groups = bool(group_ids)
+        all_grouped = (len(nodes) >= 2 and all(n.get("groupId") for n in nodes)
+                       and len(group_ids) == 1)
+        self.header_title.setText(f"组合 · {len(nodes)} 项" if all_grouped else f"已选 {len(nodes)} 项")
+        self.header_badge.setText("组合" if all_grouped else "多选")
         movable = [n for n in nodes if not n.get("locked", False)]
         simple = self.mode == "simple"
-        self._hint("一起对齐、复制或删除；完整模式可统一响应约束。" if simple
-                   else "可以一起移动、对齐、统一约束，或存成复用模板。位置与外观请逐个调整。")
+        self._section("组合")
+        group_commands = []
+        if len(nodes) >= 2 and not all_grouped:
+            group_commands.append(("group", "组合为整体", "subtleButton"))
+        if has_groups:
+            group_commands.append(("ungroup", "取消组合", "subtleButton"))
+        if group_commands:
+            self._add(self._action_buttons(group_commands))
+        self._hint("同组模块会一起选择、移动、复制和删除；要单独改文字、颜色或位置，请先取消组合（Ctrl+Shift+G）。"
+                   if all_grouped else
+                   ("可把按钮的背景、图标、文字等选中后「组合为整体」；组合后一起移动/复制，Ctrl+G。"
+                    if len(nodes) >= 2 else "选中多个同层级模块后可以组合为整体。"))
 
         self._section("对齐所选模块")
         grid = QGridLayout()
@@ -1690,13 +1705,14 @@ class Inspector(QWidget):
             button.setFixedHeight(31)
             if mode.startswith("distribute") and len(movable) < 3:
                 button.setEnabled(False)
-            if not movable:
+            if not movable or has_groups:
                 button.setEnabled(False)
             button.clicked.connect(lambda checked=False, m=mode: self._align_multi(m))
             grid.addWidget(button, i // 4, i % 4)
         self.content_layout.addLayout(grid)
         if not simple:
-            self._hint("对齐以所选模块的整体边界为基准；等距分布至少需要 3 个未锁定模块。")
+            self._hint("组合内的成员会保持相对位置；请先取消组合再分别对齐。" if has_groups
+                       else "对齐以所选模块的整体边界为基准；等距分布至少需要 3 个未锁定模块。")
 
             self._section("统一响应约束")
             h_values = {n["constraints"].get("h") for n in nodes}
@@ -1733,6 +1749,8 @@ class Inspector(QWidget):
         self._add(self._action_buttons(commands))
 
     def _align_multi(self, mode: str) -> None:
+        if any(node.get("groupId") for node in self.store.selected_nodes()):
+            return
         ids = list(self.store.selection)
         self.store.finish_edit()
         if mode.startswith("distribute_"):

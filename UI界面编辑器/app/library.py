@@ -547,7 +547,12 @@ class LayerRow(QFrame):
     def _set_flag(doc, node_id, key):
         node = M.get_node(doc, node_id)
         if node is not None:
-            node[key] = not bool(node.get(key, False))
+            # 组合的可见/锁定是整体状态，避免从图层点亮一个成员后其它成员仍留在画布上。
+            group_id = node.get("groupId")
+            targets = (M.group_members(doc, group_id) if group_id else [node])
+            value = not bool(node.get(key, False))
+            for target in targets:
+                target[key] = value
 
     def sync_from_node(self, node: dict) -> None:
         """节点结构没变时原地刷新名称/可见/锁定，不重建整张列表（撤销属性时更平滑）。"""
