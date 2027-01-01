@@ -981,6 +981,7 @@ class MainWindow(QMainWindow):
             self._set_preview(False)
             self.canvas.setFocus()
             return
+        self.canvas.clear_selection_frame()
         if self.store.selection:
             self.store.set_selection([])
         self.canvas.setFocus()

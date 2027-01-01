@@ -739,6 +739,47 @@ def selection_bounds(doc: dict, ids) -> dict | None:
     return {"x": left, "y": top, "width": right - left, "height": bottom - top}
 
 
+def fully_enclosed_top_level_ids(doc: dict, bounds: dict) -> list[str]:
+    """返回完全落在画布矩形内的顶层可见模块；部分相交、仅贴边或越界的都不算。
+
+    旋转模块按旋转后的四角判断。组合以一个整体判断：所有成员都完整框入才选中，
+    只框住组内一部分成员时整组都不算；只处理没有 parentId 的顶层模块，不把长页
+    内嵌子模块的页面坐标当作画布坐标。
+    """
+    left, top = float(bounds["x"]), float(bounds["y"])
+    right, bottom = left + float(bounds["width"]), top + float(bounds["height"])
+    eps = 1e-6
+    nodes = doc.get("nodes", [])
+
+    def inside(node: dict) -> bool:
+        return all(left - eps <= x <= right + eps and top - eps <= y <= bottom + eps
+                   for x, y in rotated_corners(node["frame"], node.get("rotation", 0)))
+
+    complete_groups: set[str] = set()
+    examined: set[str] = set()
+    for node in nodes:
+        group_id = node.get("groupId")
+        if not group_id or group_id in examined:
+            continue
+        examined.add(group_id)
+        members = group_members(doc, group_id)
+        if (len(members) >= 2
+                and all(not n.get("parentId") and n.get("visible", True) and inside(n) for n in members)):
+            complete_groups.add(group_id)
+
+    chosen = set()
+    for node in nodes:
+        if node.get("parentId") or not node.get("visible", True):
+            continue
+        group_id = node.get("groupId")
+        if group_id:
+            if group_id in complete_groups:
+                chosen.add(node["id"])
+        elif inside(node):
+            chosen.add(node["id"])
+    return [node["id"] for node in nodes if node["id"] in chosen]
+
+
 # ---------------------------------------------------------------------------
 # 编辑操作（都直接修改传入的 doc；界面层负责快照 / 撤销）
 # ---------------------------------------------------------------------------

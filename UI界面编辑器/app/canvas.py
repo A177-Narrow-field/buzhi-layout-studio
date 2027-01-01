@@ -65,6 +65,10 @@ class CanvasView(QWidget):
         self.snap_enabled = True
         self.guides: list[dict] = []
         self.marquee = None
+        # v1.13.0：Alt+左键拖出的保留框（文档坐标）。松开后不消失，可拖八个手柄调整，
+        # 每次都只选中被它完整包住的顶层模块/完整组合；与普通松开即消失的 marquee 分开。
+        self.selection_frame: QRectF | None = None
+        self._frame_selection_updating = False
         self.drag: dict | None = None
         self.space_down = False
         self._hover_handle_name = None
@@ -170,6 +174,7 @@ class CanvasView(QWidget):
         self.drag = None
         self.guides = []
         self.marquee = None
+        self.selection_frame = None
         self._hover_handle_name = None
         self._hover_rotate_name = None
         if self.scroll_edit_id:
@@ -443,11 +448,17 @@ class CanvasView(QWidget):
         self.set_zoom(self.zoom * factor)
 
     def _on_selection_changed(self) -> None:
+        # 外部选择变化（点图层、Inspector、撤销、粘贴等）不再代表这个保留框的范围：
+        # 自动收起框，避免框内显示旧范围却选中了别的模块。拖动框/手柄时由 guard 放行。
+        if self.selection_frame is not None and not self._frame_selection_updating:
+            self.selection_frame = None
+            self._hover_handle_name = None
         self._sync_march()
         self.update()
 
     def _sync_march(self) -> None:
-        active = bool(self.isVisible() and not self.preview and (len(self.store.selection) > 1 or self.marquee is not None))
+        active = bool(self.isVisible() and not self.preview
+                      and (len(self.store.selection) > 1 or self.marquee is not None or self.selection_frame is not None))
         if active:
             if not self._march_timer.isActive():
                 self._march_timer.start()
@@ -483,10 +494,13 @@ class CanvasView(QWidget):
             box = QRectF(self.origin.x() + r.x() * self.zoom, self.origin.y() + r.y() * self.zoom,
                          r.width() * self.zoom, r.height() * self.zoom).adjusted(-4, -4, 4, 4)
             region = region.united(QRegion(box.toAlignedRect().intersected(self.rect())))
+        if self.selection_frame is not None:
+            box = self._selection_frame_widget_rect().adjusted(-8, -8, 8, 8)
+            region = region.united(QRegion(box.toAlignedRect().intersected(self.rect())))
         return region
 
     def _advance_march(self) -> None:
-        if self.preview or (len(self.store.selection) < 2 and self.marquee is None):
+        if self.preview or (len(self.store.selection) < 2 and self.marquee is None and self.selection_frame is None):
             self._sync_march()
             return
         self._march_phase = (self._march_phase + 1) % 12
@@ -513,6 +527,7 @@ class CanvasView(QWidget):
             self.drag = None
             self.guides = []
             self.marquee = None
+            self.selection_frame = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             self.fit_to_view()
         else:
@@ -790,7 +805,8 @@ class CanvasView(QWidget):
                             flow.setCosmetic(True)
                             painter.setPen(flow)
                             painter.drawRect(rect)
-                    if len(nodes) == 1 and node.get("visible", True) and not node.get("locked", False):
+                    if (len(nodes) == 1 and self.selection_frame is None
+                            and node.get("visible", True) and not node.get("locked", False)):
                         self._paint_handles(painter, node)
                     painter.restore()
 
@@ -818,6 +834,22 @@ class CanvasView(QWidget):
             painter.setPen(pen)
             painter.setBrush(QColor(116, 226, 189, 30))
             painter.drawRect(wr)
+
+        if self.selection_frame is not None:
+            wr = self._selection_frame_widget_rect()
+            pen = QPen(QColor("#8ceacc"), 1.6, Qt.PenStyle.CustomDashLine)
+            pen.setDashPattern([6.0, 4.0])
+            pen.setDashOffset(-self._march_phase)
+            pen.setCosmetic(True)
+            painter.setPen(pen)
+            painter.setBrush(QColor(116, 226, 189, 24))
+            painter.drawRect(wr)
+            hover = (self.drag.get("handle") if self.drag and self.drag.get("mode") == "frame_resize"
+                     else self._hover_handle())
+            for direction, center in self._selection_frame_handle_centers().items():
+                painter.setPen(QPen(QColor("#0c2822"), 1.4))
+                painter.setBrush(QColor(theme.ACCENT_HOVER if direction == hover else "#f1fff9"))
+                painter.drawRoundedRect(QRectF(center.x() - 4.5, center.y() - 4.5, 9.0, 9.0), 2.0, 2.0)
 
     def _paint_handles(self, painter: QPainter, node: dict) -> None:
         centers = self._handle_centers(node)
@@ -875,7 +907,7 @@ class CanvasView(QWidget):
         return getattr(self, "_hover_handle_name", None)
 
     def _handle_at(self, pos: QPointF):
-        if self.preview:
+        if self.preview or self.selection_frame is not None:
             return None
         nodes = self.store.selected_nodes()
         if len(nodes) != 1:
@@ -888,8 +920,33 @@ class CanvasView(QWidget):
                 return direction
         return None
 
+    def _selection_frame_widget_rect(self) -> QRectF:
+        """保留框的文档坐标 → 当前画布缩放/平移后的控件坐标。"""
+        r = self.selection_frame
+        if r is None:
+            return QRectF()
+        return QRectF(self.origin.x() + r.x() * self.zoom, self.origin.y() + r.y() * self.zoom,
+                      r.width() * self.zoom, r.height() * self.zoom)
+
+    def _selection_frame_handle_centers(self) -> dict[str, QPointF]:
+        r = self._selection_frame_widget_rect()
+        cx, cy = r.center().x(), r.center().y()
+        return {
+            "nw": QPointF(r.left(), r.top()), "n": QPointF(cx, r.top()), "ne": QPointF(r.right(), r.top()),
+            "e": QPointF(r.right(), cy), "se": QPointF(r.right(), r.bottom()), "s": QPointF(cx, r.bottom()),
+            "sw": QPointF(r.left(), r.bottom()), "w": QPointF(r.left(), cy),
+        }
+
+    def _selection_frame_handle_at(self, pos: QPointF):
+        if self.preview or self.selection_frame is None:
+            return None
+        for direction, center in self._selection_frame_handle_centers().items():
+            if abs(pos.x() - center.x()) <= 6.5 and abs(pos.y() - center.y()) <= 6.5:
+                return direction
+        return None
+
     def _rotate_handle_at(self, pos: QPointF):
-        if self.preview:
+        if self.preview or self.selection_frame is not None:
             return None
         nodes = self.store.selected_nodes()
         if len(nodes) != 1:
@@ -1075,13 +1132,14 @@ class CanvasView(QWidget):
             self._hover_handle_name = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             return
-        rotate = self._rotate_handle_at(pos)
-        handle = None if rotate else self._handle_at(pos)
+        frame_handle = self._selection_frame_handle_at(pos)
+        rotate = None if frame_handle else self._rotate_handle_at(pos)
+        handle = frame_handle or (None if rotate else self._handle_at(pos))
         if handle != getattr(self, "_hover_handle_name", None) or rotate != getattr(self, "_hover_rotate_name", None):
             self._hover_handle_name = handle
             self._hover_rotate_name = rotate
             self.update()
-        if self._scrollbar_hit(pos) is not None:
+        if frame_handle is None and self._scrollbar_hit(pos) is not None:
             # 长页内容为空、上下只剩稀疏模块时，直接抓住灰色滑块穿过空白区。
             self.setCursor(Qt.CursorShape.SizeVerCursor)
         elif handle in ("nw", "se"):
@@ -1381,6 +1439,42 @@ class CanvasView(QWidget):
             return
         self.store.finish_edit()
         self.guides = []
+        # Alt+左键优先于模块点击、节点手柄与长页滚动条：从任何位置都能拉出保留框。
+        if event.modifiers() & Qt.KeyboardModifier.AltModifier:
+            self.selection_frame = None
+            self.marquee = None
+            self._hover_handle_name = None
+            self._hover_rotate_name = None
+            self.store.set_selection([])
+            self.drag = {"mode": "selection_frame", "start_doc": self.widget_to_doc(pos), "start": pos, "changed": False}
+            self.setCursor(Qt.CursorShape.CrossCursor)
+            self._sync_march()
+            self.grabMouse()
+            self.update()
+            event.accept()
+            return
+        frame_handle = self._selection_frame_handle_at(pos)
+        if frame_handle:
+            self.marquee = None
+            self.drag = {"mode": "frame_resize", "handle": frame_handle, "start": pos,
+                         "initial": QRectF(self.selection_frame)}
+            if frame_handle in ("nw", "se"):
+                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+            elif frame_handle in ("ne", "sw"):
+                self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+            elif frame_handle in ("n", "s"):
+                self.setCursor(Qt.CursorShape.SizeVerCursor)
+            else:
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+            self.grabMouse()
+            event.accept()
+            return
+        if self.selection_frame is not None:
+            # 其它点击退出保留框但保留当前选区，让拖模块、复制、删除等照常可用。
+            self.selection_frame = None
+            self._hover_handle_name = None
+            self._sync_march()
+            self.update()
         bar = self._scrollbar_hit(pos)
         if bar is not None:
             metrics = bar["metrics"]
@@ -1494,6 +1588,14 @@ class CanvasView(QWidget):
             return
         if mode == "rotate":
             self._drag_rotate(pos, event.modifiers() | QApplication.keyboardModifiers())
+            event.accept()
+            return
+        if mode == "selection_frame":
+            self._drag_selection_frame(pos)
+            event.accept()
+            return
+        if mode == "frame_resize":
+            self._drag_selection_frame_resize(pos)
             event.accept()
             return
         if mode == "marquee":
@@ -1747,6 +1849,67 @@ class CanvasView(QWidget):
             drag["changed"] = True
         self.update()
 
+    def _apply_selection_frame(self) -> list[str]:
+        """按当前保留框重算选区：只收完整包住的顶层模块，组合必须所有成员都在框内。"""
+        r = self.selection_frame
+        if r is None:
+            return []
+        ids = M.fully_enclosed_top_level_ids(self.store.doc, {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()})
+        self._frame_selection_updating = True
+        try:
+            self.store.set_selection(ids)
+        finally:
+            self._frame_selection_updating = False
+        return ids
+
+    def clear_selection_frame(self) -> bool:
+        """退出保留框；不清空已选中的模块，便于随后继续移动/编辑选区。"""
+        if self.selection_frame is None:
+            return False
+        self.selection_frame = None
+        self._hover_handle_name = None
+        self._hover_rotate_name = None
+        if not self.drag:
+            self._set_default_cursor()
+        self._sync_march()
+        self.update()
+        return True
+
+    def _drag_selection_frame(self, pos: QPointF) -> None:
+        drag = self.drag
+        rect = QRectF(drag["start_doc"], self.widget_to_doc(pos)).normalized()
+        if rect.width() * self.zoom < 3.0 or rect.height() * self.zoom < 3.0:
+            self.selection_frame = None
+            self.store.set_selection([])
+            self._sync_march()
+            self.update()
+            return
+        self.selection_frame = rect
+        self._apply_selection_frame()
+        self._sync_march()
+        self.update()
+
+    def _drag_selection_frame_resize(self, pos: QPointF) -> None:
+        drag = self.drag
+        initial = drag["initial"]
+        handle = drag["handle"]
+        dx = (pos.x() - drag["start"].x()) / self.zoom
+        dy = (pos.y() - drag["start"].y()) / self.zoom
+        left, top, right, bottom = initial.left(), initial.top(), initial.right(), initial.bottom()
+        minimum = 8.0 / self.zoom
+        if "w" in handle:
+            left = min(right - minimum, left + dx)
+        if "e" in handle:
+            right = max(left + minimum, right + dx)
+        if "n" in handle:
+            top = min(bottom - minimum, top + dy)
+        if "s" in handle:
+            bottom = max(top + minimum, bottom + dy)
+        self.selection_frame = QRectF(left, top, right - left, bottom - top).normalized()
+        self._apply_selection_frame()
+        self._sync_march()
+        self.update()
+
     def _drag_marquee(self, pos: QPointF) -> None:
         drag = self.drag
         current = self.widget_to_doc(pos)
@@ -1808,6 +1971,9 @@ class CanvasView(QWidget):
         elif mode == "marquee":
             self.marquee = None
             self._sync_march()
+        elif mode == "selection_frame" and self.selection_frame is not None:
+            self._apply_selection_frame()
+            self.toastRequested.emit("框选范围已保留：拖动外框的边/角手柄可调整大小；Esc 或点击其它位置退出框选。")
         self.guides = []
         self._hover_handle_name = None
         self._hover_rotate_name = None
@@ -2113,6 +2279,12 @@ class CanvasView(QWidget):
 
     # ------------------------------------------------------------------ Store 回调 / 编辑命令
     def _on_store_changed(self, reason: str) -> None:
+        # 任何文档编辑（移动、缩放、撤销、属性修改等）都可能让选区不再等于原框的范围；
+        # 收起保留框，避免继续显示一个已过期、与当前选中不一致的范围。纯选择变化不走这里。
+        if self.selection_frame is not None:
+            self.selection_frame = None
+            self._hover_handle_name = None
+            self._sync_march()
         self._invalidate_view_doc()
         if reason == "load":
             self.scroll_edit_id = None
