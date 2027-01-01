@@ -514,7 +514,7 @@ class LayerRow(QFrame):
             self.group_badge = QLabel("组", self)
             self.group_badge.setObjectName("groupBadge")
             self.group_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.group_badge.setToolTip(f"属于组合 {group_id}；点击该成员会选中整组")
+            self.group_badge.setToolTip(f"属于组合 {group_id}；点击该行选中整组，双击该行单独编辑此成员")
             layout.addWidget(self.group_badge)
         visible = node.get("visible", True)
         locked = node.get("locked", False)
@@ -535,11 +535,20 @@ class LayerRow(QFrame):
         if event.button() == Qt.MouseButton.LeftButton:
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
                 self.store.toggle_selection(self.node_id)
-            else:
+            elif self.store.solo_group_member != self.node_id:
                 self.store.set_selection([self.node_id])
             event.accept()
             return
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            node = self.store.node(self.node_id)
+            if node is not None and node.get("groupId"):
+                self.store.edit_group_member(self.node_id)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def _toggle_visible(self):
         node_id = self.node_id
@@ -566,7 +575,7 @@ class LayerRow(QFrame):
     def _name_tooltip(name_text: str, parent_name: str, group_id: str | None) -> str:
         parts = [name_text]
         if group_id:
-            parts.append(f"属于组合 {group_id}，点任一成员会选中整组")
+            parts.append(f"属于组合 {group_id}；点任一成员选中整组，双击该行可单独编辑此成员")
         if parent_name:
             parts.append(f'内嵌于长页「{parent_name}」，随页面滚动')
         return " · ".join(parts)
@@ -625,6 +634,19 @@ class LayersPanel(QWidget):
         hl.addWidget(self.down_button)
         outer.addWidget(head)
 
+        search_wrap = QWidget(self)
+        search_layout = QHBoxLayout(search_wrap)
+        search_layout.setContentsMargins(13, 2, 13, 7)
+        self.search_input = QLineEdit(search_wrap)
+        self.search_input.setObjectName("layerSearchInput")
+        self.search_input.setPlaceholderText("搜索图层：名称 / 类型 / 组 ID")
+        self.search_input.setToolTip("按模块名称、类型（如“文本”“按钮”）、所属组合 ID 或父长页名称筛选图层；多个关键词用空格分隔。Ctrl+F 可快速聚焦搜索框。")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.addAction(icons.icon("search", "#738b94", 16), QLineEdit.ActionPosition.LeadingPosition)
+        self.search_input.textChanged.connect(self._on_search_changed)
+        search_layout.addWidget(self.search_input)
+        outer.addWidget(search_wrap)
+
         self.scroll = QScrollArea(self)
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -637,7 +659,7 @@ class LayersPanel(QWidget):
         self.scroll.setWidget(self.content)
         outer.addWidget(self.scroll, 1)
 
-        footer = QLabel("从上到下就是画面的前后顺序。\n点眼睛隐藏 / 锁定，避免误拖背景装饰。", self)
+        footer = QLabel("顶部可搜名称 / 类型 / 组 ID，Ctrl+F 聚焦。\n从上到下是前后顺序；点眼睛隐藏 / 锁定。", self)
         footer.setObjectName("hintText")
         footer.setWordWrap(True)
         footer.setContentsMargins(14, 6, 14, 11)
@@ -646,6 +668,26 @@ class LayersPanel(QWidget):
         self.store.changed.connect(self._on_changed)
         self.store.selectionChanged.connect(self._on_selection_changed)
         self.refresh()
+
+    def focus_search(self) -> None:
+        """Ctrl+F / 命令聚焦图层搜索并选中已有文字，直接输入即可替换关键词。"""
+        self.search_input.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.search_input.selectAll()
+
+    def _search_tokens(self) -> list[str]:
+        return [part.casefold() for part in self.search_input.text().strip().split() if part]
+
+    def _on_search_changed(self, _text: str = "") -> None:
+        self.refresh(reset_scroll=True)
+
+    def _matches_search(self, node: dict, parent_name: str, tokens: list[str]) -> bool:
+        if not tokens:
+            return True
+        meta = C.TYPE_META.get(node["type"], {})
+        parts = [node.get("name", ""), node["type"], meta.get("label", ""), node.get("groupId") or "", parent_name,
+                 "顶层" if not node.get("parentId") else "内嵌", "组合" if node.get("groupId") else ""]
+        haystack = " ".join(str(part) for part in parts if part).casefold()
+        return all(token in haystack for token in tokens)
 
     def _on_changed(self, reason: str) -> None:
         if reason in ("load", "structure"):
@@ -657,7 +699,7 @@ class LayersPanel(QWidget):
                 self.refresh()
 
     def _layer_nodes(self) -> list[tuple[dict, int, str]]:
-        """图层面板顺序：每个顶层模块后紧跟它的内嵌子模块（缩进一层），仍在画面上的前后顺序。"""
+        """图层面板顺序（按搜索词过滤）：每个顶层模块后紧跟内嵌子模块，仍在画面上的前后顺序。"""
         rows = []
         for node in reversed(self.store.doc["nodes"]):
             if M.node_parent_id(node):
@@ -665,7 +707,10 @@ class LayersPanel(QWidget):
             rows.append((node, 0, ""))
             for child in reversed(M.scroll_children(self.store.doc, node["id"])):
                 rows.append((child, 1, node["name"]))
-        return rows
+        tokens = self._search_tokens()
+        if not tokens:
+            return rows
+        return [row for row in rows if self._matches_search(row[0], row[2], tokens)]
 
     def _sync_existing_rows(self) -> bool:
         nodes = self.store.doc["nodes"]
@@ -682,13 +727,39 @@ class LayersPanel(QWidget):
     def _on_selection_changed(self) -> None:
         self.update_selection()
         self._update_buttons()
+        self._reveal_selection()
 
-    def refresh(self) -> None:
-        scroll_value = self.scroll.verticalScrollBar().value()
+    def _reveal_selection(self) -> None:
+        """画布/其它面板换了选区时，把对应图层滚进可见区域；被搜索隐藏则清搜索。"""
+        if not self.isVisible() or not self.store.selection:
+            return
+        selected = next((node_id for node_id in self.store.selection if node_id in self.rows), None)
+        if selected is None and self.search_input.text():
+            self.search_input.blockSignals(True)
+            self.search_input.clear()
+            self.search_input.blockSignals(False)
+            self.refresh(reset_scroll=True)
+            selected = next((node_id for node_id in self.store.selection if node_id in self.rows), None)
+        if selected is None:
+            return
+
+        def scroll_to_row(node_id=selected):
+            row = self.rows.get(node_id)
+            if row is not None:
+                try:
+                    self.scroll.ensureWidgetVisible(row, 0, 52)
+                except RuntimeError:
+                    pass
+
+        QTimer.singleShot(0, scroll_to_row)
+
+    def refresh(self, reset_scroll: bool = False) -> None:
+        scroll_value = 0 if reset_scroll else self.scroll.verticalScrollBar().value()
         clear_layout(self.content_layout)
         self.rows = {}
         self.group_buttons = {}
         nodes = self.store.doc["nodes"]
+        tokens = self._search_tokens()
         # 组合清单常驻图层页顶部：不必先点中画布，也能看见有哪些组合，并一键选中整组。
         groups: dict[str, list[dict]] = {}
         group_order: list[str] = []
@@ -700,7 +771,7 @@ class LayersPanel(QWidget):
                 groups[group_id] = []
                 group_order.append(group_id)
             groups[group_id].append(node)
-        if group_order:
+        if group_order and not tokens:
             group_head = QLabel(f"组合 · {len(group_order)} 组（点一下选中整组）", self.content)
             group_head.setObjectName("hintText")
             group_head.setContentsMargins(6, 5, 6, 2)
@@ -732,6 +803,13 @@ class LayersPanel(QWidget):
             empty.setWordWrap(True)
             empty.setContentsMargins(12, 38, 12, 26)
             self.content_layout.addWidget(empty)
+        elif not self.rows:
+            empty = QLabel("没有匹配的图层。\n换个名称、类型或组 ID，或清空搜索框。", self.content)
+            empty.setObjectName("hintText")
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setWordWrap(True)
+            empty.setContentsMargins(12, 38, 12, 26)
+            self.content_layout.addWidget(empty)
         self.content_layout.addStretch(1)
         self.count_label.setText(f"{len(nodes)} 个模块")
         self._update_buttons()
@@ -754,12 +832,16 @@ class LayersPanel(QWidget):
         has_selection = bool(self.store.selection)
         self.up_button.setEnabled(has_selection)
         self.down_button.setEnabled(has_selection)
-        if has_selection:
+        if self._search_tokens():
+            self.count_label.setText(f'找到 {len(self.rows)} / {len(self.store.doc["nodes"])} 个模块')
+        elif has_selection:
             self.count_label.setText(f'{len(self.store.doc["nodes"])} 个模块 · 已选 {len(self.store.selection)}')
         else:
             self.count_label.setText(f'{len(self.store.doc["nodes"])} 个模块')
 
     def _move(self, direction: int) -> None:
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = list(self.store.selection)
         if not ids:
             return

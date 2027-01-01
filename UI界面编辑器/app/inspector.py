@@ -820,10 +820,17 @@ class Inspector(QWidget):
 
     # ------------------------------------------------------------------ 单个模块
     def _build_single(self, node: dict) -> None:
+        solo = self.store.solo_group_member == node["id"]
+        if solo:
+            self._add(self._action_buttons([("exit_solo", "完成单独编辑 · 返回整组", "subtleButton")]))
+            self._hint("正在单独编辑组合成员：这里的文字、颜色、样式、尺寸和位置只改这个成员，组合关系保留。复制、删除、层级/显隐/锁定等整组操作仍按整组执行；按 Esc 也可返回整组。")
         if self.mode == "full":
             self._build_single_full(node)
         else:
             self._build_single_simple(node)
+        if solo:
+            self.header_title.setText("单独编辑")
+            self.header_badge.setText("组内成员")
 
     def _simple_actions(self) -> None:
         """精简模式把最常用的复制/删除放到顶部，不用滚到长表单底部。"""
@@ -876,6 +883,7 @@ class Inspector(QWidget):
     def _build_single_simple(self, node: dict) -> None:
         """v1.4.0 默认精简：只显示常用、能直接改的内容，所有高级项在完整模式。"""
         node_type = node["type"]
+        solo = self.store.solo_group_member == node["id"]
         meta = C.TYPE_META[node_type]
         embedded_parent = self.store.node(node.get("parentId")) if node.get("parentId") else None
         if embedded_parent:
@@ -884,7 +892,8 @@ class Inspector(QWidget):
         if node_type != "slot":
             self.header_title.setText("模块属性")
             self.header_badge.setText(meta["label"])
-            self._simple_actions()
+            if not solo:
+                self._simple_actions()
         if node_type == "panel":
             self._section("标题与文字")
             self._add(make_field("标题", self._line("node", "props.title", "例如：旅者行囊", max_length=80), self.content))
@@ -947,7 +956,7 @@ class Inspector(QWidget):
         self._build_embedded_text_layout(node, compact=True)
         self._section("长页可见窗口（W / H，不是总长度）" if node_type == "scroll" else "位置与尺寸")
         self._build_geometry_compact(node)
-        if node_type == "slot":
+        if node_type == "slot" and not solo:
             self._simple_actions()
 
     def _build_single_full(self, node: dict) -> None:
@@ -989,11 +998,14 @@ class Inspector(QWidget):
             self._build_constraints([node["id"]], node["constraints"].get("h"), node["constraints"].get("v"))
 
         self.content_layout.addSpacing(6)
-        self._add(self._action_buttons([
-            ("save_template", "存为模板", "subtleButton"),
-            ("duplicate", "复制模块", "subtleButton"),
-            ("delete", "删除", "dangerButton"),
-        ]))
+        if self.store.solo_group_member == node["id"]:
+            self._add(self._action_buttons([("exit_solo", "完成单独编辑 · 返回整组", "subtleButton")]))
+        else:
+            self._add(self._action_buttons([
+                ("save_template", "存为模板", "subtleButton"),
+                ("duplicate", "复制模块", "subtleButton"),
+                ("delete", "删除", "dangerButton"),
+            ]))
 
     def _build_content(self, node: dict) -> None:
         node_type = node["type"]
@@ -1523,14 +1535,15 @@ class Inspector(QWidget):
             remove.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             remove.clicked.connect(lambda: self.store.mutate(self._make_mutator("node", "props.src", ""), "移除图片", reason="property"))
             row.addWidget(remove)
-            to_bg = QPushButton("设为画布背景", wrapper)
-            to_bg.setObjectName("tinyAccentButton")
-            to_bg.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            to_bg.setCursor(Qt.CursorShape.PointingHandCursor)
-            to_bg.setToolTip("把这张自己的图片移到所有模块后面，成为整张画布的自定义背景；会从前景图层移入背景（可一步撤销），并沿用当前的显示方式与不透明度。")
-            to_bg.setAccessibleName("将这张图片设为画布背景")
-            to_bg.clicked.connect(lambda: self.commandRequested.emit("background_from_node"))
-            row.addWidget(to_bg)
+            if self.store.solo_group_member is None:
+                to_bg = QPushButton("设为画布背景", wrapper)
+                to_bg.setObjectName("tinyAccentButton")
+                to_bg.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                to_bg.setCursor(Qt.CursorShape.PointingHandCursor)
+                to_bg.setToolTip("把这张自己的图片移到所有模块后面，成为整张画布的自定义背景；会从前景图层移入背景（可一步撤销），并沿用当前的显示方式与不透明度。")
+                to_bg.setAccessibleName("将这张图片设为画布背景")
+                to_bg.clicked.connect(lambda: self.commandRequested.emit("background_from_node"))
+                row.addWidget(to_bg)
         row.addStretch(1)
         layout.addLayout(row)
         self.content_layout.addWidget(wrapper)
@@ -1688,12 +1701,25 @@ class Inspector(QWidget):
             group_commands.append(("embed_in_scroll", "移入长页…", "subtleButton"))
         if group_commands:
             self._add(self._action_buttons(group_commands))
-        hint = ("同组模块会一起选择、移动、复制和删除；要单独改文字、颜色或位置，请先取消组合（Ctrl+Shift+G）。"
+        hint = ("同组模块会一起选择、移动、复制和删除。要单独改某个成员的文字、颜色、样式或位置：双击它、右键「单独编辑此成员（保留组合）」，或点下面的成员按钮；不会拆散组合。"
                 if all_grouped else
                 "可把按钮的背景、图标、文字等选中后「组合为整体」；组合后一起移动/复制，Ctrl+G。")
         if can_embed:
             hint += " 想把整组放进长页，点「移入长页…」或右键选目标长页，它会嵌入当前可见正文并保持组内相对位置。"
         self._hint(hint)
+
+        if all_grouped:
+            self._section("单独编辑组内成员（保留组合）")
+            self._hint("只选中该成员进行修改，其他成员和组合关系不动。按 Esc 或「完成单独编辑 · 返回整组」恢复整组选择。")
+            for member in nodes:
+                button = QPushButton(f"单独编辑 · {member['name']}", self.content)
+                button.setObjectName("subtleButton")
+                button.setProperty("groupMemberId", member["id"])
+                button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setToolTip(f"单独编辑组合成员「{member['name']}」：只改这个模块，不取消或拆散组合。")
+                button.clicked.connect(lambda checked=False, member_id=member["id"]: self.commandRequested.emit("edit_member:" + member_id))
+                self.content_layout.addWidget(button)
 
         self._section("对齐所选模块")
         grid = QGridLayout()

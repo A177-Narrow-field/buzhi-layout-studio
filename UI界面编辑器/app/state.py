@@ -23,6 +23,9 @@ class EditorStore(QObject):
         super().__init__(parent)
         self.doc = M.normalise_document(doc) if doc is not None else M.create_blank_document()
         self.selection: list[str] = []
+        # v1.14.0：组内“单独编辑”模式。仅此成员进入普通单选状态，可单独改属性/拖动/缩放；
+        # groupId 保留。普通 set_selection / 新建编辑都会清除该状态并恢复整组选择。
+        self.solo_group_member: str | None = None
         self.past: list[dict] = []
         self.future: list[dict] = []
         self.active_edit: dict | None = None
@@ -35,6 +38,7 @@ class EditorStore(QObject):
     def load(self, doc: dict, project_id: str | None = None, dirty: bool = False, save_status: str = "new") -> None:
         self.doc = M.normalise_document(copy.deepcopy(doc))
         self.selection = []
+        self.solo_group_member = None
         self.past = []
         self.future = []
         self.active_edit = None
@@ -55,12 +59,46 @@ class EditorStore(QObject):
         return M.expand_group_ids(self.doc, out)
 
     def set_selection(self, ids, emit: bool = True) -> bool:
+        was_solo = self.solo_group_member is not None
+        self.solo_group_member = None
         clean = self._valid_ids(ids)
         if clean == self.selection:
+            if was_solo and emit:
+                self.selectionChanged.emit()
             return False
         self.selection = clean
         if emit:
             self.selectionChanged.emit()
+        return True
+
+    def edit_group_member(self, node_id: str) -> bool:
+        """进入组合成员的单独编辑：只选该成员，不拆组、不改 groupId。"""
+        node = self.node(node_id)
+        if node is None or not node.get("groupId"):
+            return False
+        if self.solo_group_member == node_id and self.selection == [node_id]:
+            return False
+        self.finish_edit()
+        self.solo_group_member = node_id
+        self.selection = [node_id]
+        self.selectionChanged.emit()
+        return True
+
+    def exit_group_member_edit(self) -> bool:
+        """结束单独编辑并选回完整组合；若成员已不存在，则回退到有效选区。"""
+        if self.solo_group_member is None:
+            return False
+        self.finish_edit()
+        node_id = self.solo_group_member
+        self.solo_group_member = None
+        if self.node(node_id) is None:
+            self.selection = []
+            self.selectionChanged.emit()
+            return True
+        if self._valid_ids([node_id]) == self.selection:
+            self.selectionChanged.emit()
+        else:
+            self.set_selection([node_id])
         return True
 
     def toggle_selection(self, node_id: str) -> None:
@@ -146,9 +184,11 @@ class EditorStore(QObject):
         if self.doc == before:
             return False
         sel_changed = False
+        was_solo = self.solo_group_member is not None
         if selection is not None:
+            self.solo_group_member = None
             wanted = self._valid_ids(selection)
-            sel_changed = wanted != self.selection
+            sel_changed = wanted != self.selection or was_solo
             self.selection = wanted
         self._push(before, before_sel, label)
         self.dirty = True
@@ -181,15 +221,17 @@ class EditorStore(QObject):
             return False
         entry = self.past.pop()
         old_selection = list(self.selection)
+        was_solo = self.solo_group_member is not None
         self.future.append({"doc": self.snapshot(), "selection": old_selection, "label": entry["label"]})
         self.doc = entry["doc"]
+        self.solo_group_member = None
         self.selection = self._valid_ids(entry["selection"])
         self.active_edit = None
         self.dirty = True
         self.changed.emit("restore")
         # 只有选择真的变了才发 selectionChanged：否则右侧属性栏会因 restore + selectionChanged
         # 被重建两遍，图层列表也会无意义地销毁重建，用户能看到一闪而过的重绘。
-        if self.selection != old_selection:
+        if self.selection != old_selection or was_solo:
             self.selectionChanged.emit()
         self.historyChanged.emit()
         return True
@@ -200,13 +242,15 @@ class EditorStore(QObject):
             return False
         entry = self.future.pop()
         old_selection = list(self.selection)
+        was_solo = self.solo_group_member is not None
         self.past.append({"doc": self.snapshot(), "selection": old_selection, "label": entry["label"]})
         self.doc = entry["doc"]
+        self.solo_group_member = None
         self.selection = self._valid_ids(entry["selection"])
         self.active_edit = None
         self.dirty = True
         self.changed.emit("restore")
-        if self.selection != old_selection:
+        if self.selection != old_selection or was_solo:
             self.selectionChanged.emit()
         self.historyChanged.emit()
         return True

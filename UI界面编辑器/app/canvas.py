@@ -107,6 +107,7 @@ class CanvasView(QWidget):
         self._shortcut("Ctrl+A", self.select_all)
         self._shortcut("Ctrl+G", self.group_selection)
         self._shortcut("Ctrl+Shift+G", self.ungroup_selection)
+        self._shortcut("Ctrl+F", lambda: self.contextCommandRequested.emit("layer_search"))
         self._shortcut("Ctrl+]", lambda: self.reorder_selection(1))
         self._shortcut("Ctrl+[", lambda: self.reorder_selection(-1))
         self._shortcut("Ctrl+=", lambda: self.zoom_by(1.15))
@@ -1196,6 +1197,8 @@ class CanvasView(QWidget):
                 and node.get("visible", True) and not node.get("locked", False)]
 
     def _can_embed_selection(self) -> bool:
+        if self.store.solo_group_member is not None:
+            return False
         nodes = self.store.selected_nodes()
         return bool(nodes and self._embed_targets()
                     and all(node.get("type") != "scroll" and not node.get("parentId")
@@ -1985,7 +1988,12 @@ class CanvasView(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and not self.preview:
             hit = self._hit_node(event.position())
             if hit:
-                self.store.set_selection([hit])
+                node = self.store.node(hit)
+                if node is not None and node.get("groupId"):
+                    # v1.14.0：双击组合成员进入单独编辑；只选它，不改 groupId、不拆组。
+                    self.store.edit_group_member(hit)
+                else:
+                    self.store.set_selection([hit])
                 self.nodeDoubleClicked.emit(hit)
                 event.accept()
                 return
@@ -2040,11 +2048,20 @@ class CanvasView(QWidget):
             head = menu.addAction(f'已选 {count} 项 · {nodes[0]["name"]}' if count > 1 else f'模块 · {nodes[0]["name"]}')
             head.setEnabled(False)
             menu.addSeparator()
-            self._menu_action(menu, "复制一份（创建副本）" if count > 1 else "复制一份", self.duplicate_selection, shortcut="Ctrl+D")
-            self._menu_action(menu, f"复制所选 {count} 项" if count > 1 else "复制", self.copy_selection, shortcut="Ctrl+C")
-            self._menu_action(menu, f"剪切所选 {count} 项" if count > 1 else "剪切", self.cut_selection, shortcut="Ctrl+X")
+            solo = (self.store.solo_group_member is not None and count == 1
+                    and nodes[0]["id"] == self.store.solo_group_member)
+            if solo:
+                self._menu_action(menu, "完成单独编辑（返回整组）", self.store.exit_group_member_edit)
+            elif hit_node := self.store.node(hit):
+                if hit_node.get("groupId"):
+                    self._menu_action(menu, "单独编辑此成员（保留组合）", lambda: self.store.edit_group_member(hit))
+            if solo:
+                menu.addSeparator()
+            self._menu_action(menu, "复制整组一份" if solo else ("复制一份（创建副本）" if count > 1 else "复制一份"), self.duplicate_selection, shortcut="Ctrl+D")
+            self._menu_action(menu, "复制整组" if solo else (f"复制所选 {count} 项" if count > 1 else "复制"), self.copy_selection, shortcut="Ctrl+C")
+            self._menu_action(menu, "剪切整组" if solo else (f"剪切所选 {count} 项" if count > 1 else "剪切"), self.cut_selection, shortcut="Ctrl+X")
             self._menu_action(menu, "粘贴", self.paste_clipboard, shortcut="Ctrl+V", enabled=self.clipboard is not None)
-            self._menu_action(menu, f"删除所选 {count} 项" if count > 1 else "删除", self.delete_selected, shortcut="Delete")
+            self._menu_action(menu, "删除整组" if solo else (f"删除所选 {count} 项" if count > 1 else "删除"), self.delete_selected, shortcut="Delete")
             menu.addSeparator()
             group_ids = {n.get("groupId") for n in nodes if n.get("groupId")}
             already_grouped = (count >= 2 and len(group_ids) == 1
@@ -2077,7 +2094,7 @@ class CanvasView(QWidget):
                     menu.addSeparator()
                     slot_menu = menu.addMenu("物品格阵列（拉伸）")
                     self._slot_grid_menu(slot_menu, node)
-                if node["type"] == "image" and node.get("props", {}).get("src"):
+                if node["type"] == "image" and node.get("props", {}).get("src") and not solo:
                     menu.addSeparator()
                     self._menu_action(menu, "设为画布背景…", lambda: self.contextCommandRequested.emit("background_from_node"),
                                       tip="把这张自己的图片移到所有模块后面；可Ctrl+Z撤销")
@@ -2160,6 +2177,8 @@ class CanvasView(QWidget):
     def bring_selection_to_front(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = set(self.store.selection)
         def apply(doc):
             chosen = [n for n in doc["nodes"] if n["id"] in ids]
@@ -2174,6 +2193,8 @@ class CanvasView(QWidget):
     def send_selection_to_back(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = set(self.store.selection)
         def apply(doc):
             chosen = [n for n in doc["nodes"] if n["id"] in ids]
@@ -2188,6 +2209,8 @@ class CanvasView(QWidget):
     def toggle_selected_visible(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = list(self.store.selection)
         nodes = self.store.selected_nodes()
         show = not all(n.get("visible", True) for n in nodes)
@@ -2204,6 +2227,8 @@ class CanvasView(QWidget):
     def toggle_selected_locked(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = list(self.store.selection)
         nodes = self.store.selected_nodes()
         lock = not all(n.get("locked", False) for n in nodes)
@@ -2308,6 +2333,8 @@ class CanvasView(QWidget):
     def delete_selected(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = list(self.store.selection)
         self.store.mutate(lambda doc: M.delete_nodes(doc, ids), "删除模块", selection=[], reason="structure")
         self.toastRequested.emit(f"已删除 {len(ids)} 个模块 · Ctrl+Z 可撤销")
@@ -2324,6 +2351,8 @@ class CanvasView(QWidget):
     def cut_selection(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         payload = M.copy_payload(self.store.doc, self.store.selection)
         if not payload:
             return
@@ -2367,6 +2396,8 @@ class CanvasView(QWidget):
     def reorder_selection(self, direction: int) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = list(self.store.selection)
         if self.store.mutate(lambda doc: M.reorder_nodes(doc, ids, direction),
                              "上移一层" if direction > 0 else "下移一层", reason="layer"):
@@ -2392,6 +2423,8 @@ class CanvasView(QWidget):
     def ungroup_selection(self) -> None:
         if self.preview or not self.store.selection:
             return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         ids = list(self.store.selection)
         if self.store.mutate(lambda doc: M.ungroup_nodes(doc, ids), "取消组合",
                              selection=ids, reason="structure"):

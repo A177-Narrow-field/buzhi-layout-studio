@@ -874,6 +874,8 @@ class MainWindow(QMainWindow):
             return
         self.left_tabs[index].setChecked(True)
         self.left_stack.setCurrentIndex(index)
+        if index == 2:
+            QTimer.singleShot(0, self.layers_panel._reveal_selection)
 
     def _show_export_menu(self) -> None:
         menu = QMenu(self)
@@ -979,6 +981,10 @@ class MainWindow(QMainWindow):
     def _handle_escape(self) -> None:
         if self.preview_on:
             self._set_preview(False)
+            self.canvas.setFocus()
+            return
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
             self.canvas.setFocus()
             return
         self.canvas.clear_selection_frame()
@@ -1142,6 +1148,8 @@ class MainWindow(QMainWindow):
 
     def save_template_from_selection(self) -> None:
         self.store.finish_edit()
+        if self.store.solo_group_member is not None:
+            self.store.exit_group_member_edit()
         if not self.store.selection:
             self.show_toast("先在画布上选中要复用的模块（Shift 可多选）。")
             return
@@ -1446,6 +1454,15 @@ class MainWindow(QMainWindow):
             self.canvas.ungroup_selection()
         elif command == "embed_in_scroll":
             self.canvas.show_embed_scroll_menu()
+        elif command == "exit_solo":
+            self.store.exit_group_member_edit()
+            self.canvas.setFocus()
+        elif command.startswith("edit_member:"):
+            self.store.edit_group_member(command.split(":", 1)[1])
+            self.canvas.setFocus()
+        elif command == "layer_search":
+            self._switch_left_tab(2)
+            self.layers_panel.focus_search()
         elif command == "open_ai":
             self.open_ai_dialog()
         elif command == "copy_brief":
